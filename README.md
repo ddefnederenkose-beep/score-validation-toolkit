@@ -29,6 +29,7 @@ Requires Python 3.12+, numpy, pandas and scipy.
 | `score_validation.stats.hac` | OLS with Newey-West (HAC) standard errors. |
 | `score_validation.metrics` | Sharpe, Sortino, max drawdown, Calmar, and benchmark-relative return, tracking error, information ratio and beta. |
 | `score_validation.data` | Daily price storage on disk, conversion to USD (including minor units such as pence), robust CSV reading and retries. |
+| `score_validation.walkforward` | Logs scores into the ledger as they are produced, keeps prices current, and reports coverage and rank IC for the scores whose outcomes have happened. |
 
 ## Examples
 
@@ -124,6 +125,31 @@ y = X @ np.array([0.5, -0.2]) + rng.normal(0, 0.1, 300)
 betas, std_errors = ols_hac(y, X, lags=5)  # intercept is fitted but not returned
 ```
 
+## Walk-forward logging
+
+Log scores the day they are produced and test them once their outcomes have happened. Records
+are hash-chained and stamped with the time they were logged, so a result cannot be back-fitted.
+
+```bash
+# put exported scores in data/inbox/ (CSV or JSON, wide or long, see score_validation/walkforward/records.py)
+python -m score_validation.walkforward --yahoo-suffix .IS run      # log new scores, refresh prices
+python -m score_validation.walkforward --yahoo-suffix .IS report   # coverage and rank IC (needs: pip install yfinance)
+python -m score_validation.walkforward verify                      # is the ledger chain intact?
+```
+
+Run `run` once a day after the close, for example from cron: `30 19 * * 1-5 cd /path/to/repo && python -m score_validation.walkforward --yahoo-suffix .IS run`.
+A computer that is asleep at that time skips the run; the missing day then shows up in the coverage table.
+
+Rules the report enforces: records logged more than `--max-lag-days` after their as-of date are
+excluded (a back-filled dump is not walk-forward); the entry price is the first close after the
+day a record was logged; only horizons that have fully traded count; the first value logged for
+an event is the one that counts. Empty cells are missing data, never 0. With a few weeks of data,
+only the 1- and 5-day horizons have enough dates; `n_eff` says how many independent dates a
+confidence interval rests on.
+
+A source other than a folder (a database export, an API client) is any object with a `name` and a
+`rows()` method returning `(list[ScoreRow], list[str])`.
+
 ## Credit
 
 These tools were developed during the Bocconi team's work for the Bloomberg Global Trading
@@ -156,6 +182,11 @@ veya sonuç yoktur.
 | `data` | Fiyat saklama, USD'ye çevirme, CSV okuma, yeniden deneme |
 
 Kullanım örnekleri yukarıdaki İngilizce bölümde.
+
+**Walk-forward kayıt:** `python -m score_validation.walkforward run` skorları günlük kaydeder
+(`data/inbox/` içindeki CSV/JSON dosyalarından), fiyatları günceller; `report` olgunlaşmış skorların
+kapsama ve rank IC raporunu verir; `verify` hash zincirini doğrular. Geriye dönük doldurulmuş
+kayıtlar (as-of tarihinden 1 günden fazla sonra loglananlar) varsayılan olarak dışarıda bırakılır.
 
 **Kaynak ve emek:** Bu araçlar, Bocconi takımının Bloomberg Global Trading Challenge 2026 çalışması
 sırasında geliştirildi. Takım: Defne Deren Köse, Christina Christodoulou, Zeynep Dide Cavus,

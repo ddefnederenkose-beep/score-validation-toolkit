@@ -82,6 +82,20 @@ class PredictionLog:
             fh.write(_canon(rec) + "\n")
         return rec
 
+    def append_many(self, recs: list[dict]) -> list[dict]:
+        """Append several records in order, reading the chain head once (``append`` re-reads the
+        whole file each time, which is quadratic for thousands of records)."""
+        prev = self._last_hash()
+        written = []
+        with open(self.path, "a") as fh:
+            for rec in recs:
+                rec = {**rec, "prev_hash": prev}
+                rec["hash"] = _hash(prev, rec)
+                fh.write(_canon(rec) + "\n")
+                prev = rec["hash"]
+                written.append(rec)
+        return written
+
     def verify(self) -> tuple[bool, str]:
         prev = GENESIS
         for i, rec in enumerate(self.records()):

@@ -99,6 +99,8 @@ which depend on the competition's order and tracking rules.
 | `tests/test_leakage.py` | New code | Scenarios mirror earnings-engine `tests/test_asof.py` @ `ce3ddad` |
 | `tests/test_ic.py` | New code | — |
 
+| `score_validation/walkforward/*`, `tests/test_walkforward.py` | New code | Written for this package; uses `ledger`, `ic` and `data`. `PredictionLog.append_many` is also new. |
+
 ## Not taken
 
 Strategy and model code (forecasting models, backtest trial runners, competition order and
