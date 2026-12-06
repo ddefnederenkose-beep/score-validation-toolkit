@@ -1,0 +1,12 @@
+# systemd: copy to /etc/systemd/system/, together with walkforward.timer, then
+#   systemctl daemon-reload && systemctl enable --now walkforward.timer
+[Unit]
+Description=Walk-forward score validation (daily)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/walkforward
+ExecStart=/srv/walkforward/.venv/bin/python -m score_validation.walkforward --config walkforward.toml daily
+# EnvironmentFile=/etc/walkforward.env   # e.g. SCORES_API_TOKEN=..., DB credentials

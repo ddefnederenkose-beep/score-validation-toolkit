@@ -1,0 +1,5 @@
+# Run after the market close on weekdays (server time zone must be Europe/Istanbul, or adjust).
+# Exit codes: 0 ok, 1 ledger broken or conflict, 2 config error, 3 warnings (see reports/<date>/run.json).
+25 18 * * 1-5  cd /srv/walkforward && /srv/walkforward/.venv/bin/python -m score_validation.walkforward --config walkforward.toml daily >> data/daily.log 2>&1
+# Catch-up for late price corrections (prices only change files; scores are never re-logged).
+40 8 * * 1-5   cd /srv/walkforward && /srv/walkforward/.venv/bin/python -m score_validation.walkforward --config walkforward.toml daily >> data/daily.log 2>&1

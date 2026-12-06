@@ -150,6 +150,19 @@ confidence interval rests on.
 A source other than a folder (a database export, an API client) is any object with a `name` and a
 `rows()` method returning `(list[ScoreRow], list[str])`.
 
+### Running it every day
+
+```bash
+python -m score_validation.walkforward init /srv/walkforward     # layout, example config, plan template
+python -m score_validation.walkforward --config /srv/walkforward/walkforward.toml daily
+```
+
+`daily` logs new scores from the configured sources (inbox folder, a command such as a database
+export, or an HTTP API), refreshes prices, verifies the ledger and evaluates against the locked
+plan into `reports/<date>/` with a `run.json` for monitoring. A `Dockerfile` and cron/systemd
+examples are included; [docs/OPERATIONS.md](docs/OPERATIONS.md) is the runbook (connecting
+sources, locking a plan, monitoring, hand-over, troubleshooting).
+
 ### Prices without yfinance
 
 `scripts/fetch_prices.py` downloads daily bars from Yahoo's chart endpoint with the standard

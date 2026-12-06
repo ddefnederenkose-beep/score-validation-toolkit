@@ -3,10 +3,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-import sys
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import fetch_prices as fp  # noqa: E402
+import score_validation.data.yahoo_chart as fp
 
 TZ = fp.EXCHANGE_TZ
 

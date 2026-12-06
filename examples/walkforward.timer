@@ -1,0 +1,10 @@
+[Unit]
+Description=Run walk-forward score validation after the close on weekdays
+
+[Timer]
+OnCalendar=Mon..Fri 18:25 Europe/Istanbul
+OnCalendar=Mon..Fri 08:40 Europe/Istanbul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

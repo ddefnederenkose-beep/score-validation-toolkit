@@ -46,7 +46,11 @@ def snapshot_panel(records: list[dict], plan: dict) -> pd.DataFrame:
     """One row per (date, ticker) with one column per score, after the plan's sample rules.
 
     A snapshot counts for as-of date d only if it was observed on d itself (``same_day_only``)
-    at or after ``min_observed_time``; of several, the last observed one is kept.
+    at or after ``min_observed_time``, and was written to the ledger no more than
+    ``max_log_lag_days`` (default 0: the same calendar day in the plan's ``timezone``) after d.
+    The second rule matters for sources whose ``date`` is the time a score was *produced*
+    (a database): a score fetched the next morning is not walk-forward. Of several snapshots,
+    the last observed one is kept.
     """
     s = plan["sample"]
     rows = [r for r in records if "event_key" in r and "observed_at" in r]
@@ -62,6 +66,12 @@ def snapshot_panel(records: list[dict], plan: dict) -> pd.DataFrame:
         hh, mm = (int(x) for x in s["min_observed_time"].split(":"))
         minutes = df["observed"].dt.hour * 60 + df["observed"].dt.minute
         keep &= minutes >= hh * 60 + mm
+    if "logged_at" in df:
+        tz = plan.get("timezone", "UTC")
+        logged_day = (pd.to_datetime(df["logged_at"], utc=True).dt.tz_convert(tz)
+                      .dt.tz_localize(None).dt.normalize())
+        lag = (logged_day - df["date"]).dt.days
+        keep &= (lag >= 0) & (lag <= int(s.get("max_log_lag_days", 0)))
     if s.get("first_asof"):
         keep &= df["date"] >= pd.Timestamp(s["first_asof"])
     if s.get("last_asof"):

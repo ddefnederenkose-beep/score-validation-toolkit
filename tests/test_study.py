@@ -32,9 +32,12 @@ PLAN = {
 }
 
 
-def rec(asof, observed, ticker, score, value):
-    return {"event_key": f"{score}|{ticker}|{observed}", "asof": asof, "observed_at": observed,
-            "ticker": ticker, "score": score, "value": value}
+def rec(asof, observed, ticker, score, value, logged_at=None):
+    r = {"event_key": f"{score}|{ticker}|{observed}", "asof": asof, "observed_at": observed,
+         "ticker": ticker, "score": score, "value": value}
+    if logged_at:
+        r["logged_at"] = logged_at
+    return r
 
 
 # --- sample rules -----------------------------------------------------------------------------
@@ -51,6 +54,21 @@ def test_snapshot_rules_drop_intraday_overnight_and_late_reads():
     snap = snapshot_panel(recs, plan)
     assert snap["date"].dt.strftime("%Y-%m-%d").tolist() == ["2026-12-02", "2026-12-03"]
     assert snap["x"].tolist() == [3.0, 5.0]
+
+
+def test_snapshot_written_to_the_ledger_a_day_late_does_not_count():
+    """A database source stamps the time a score was produced; fetching it the next morning
+    must not make it walk-forward."""
+    plan = {**PLAN, "timezone": "Europe/Istanbul",
+            "sample": {**PLAN["sample"], "first_asof": "2026-12-01", "min_names": 1}}
+    recs = [
+        rec("2026-12-04", "2026-12-04 18:20", "A", "x", 1.0, "2026-12-04T15:25:00+00:00"),
+        rec("2026-12-05", "2026-12-05 18:20", "A", "x", 2.0, "2026-12-06T05:40:00+00:00"),
+    ]
+    snap = snapshot_panel(recs, plan)
+    assert snap["x"].tolist() == [1.0]
+    late_ok = {**plan, "sample": {**plan["sample"], "max_log_lag_days": 1}}
+    assert snapshot_panel(recs, late_ok)["x"].tolist() == [1.0, 2.0]
 
 
 # --- inference --------------------------------------------------------------------------------
@@ -247,14 +265,15 @@ def test_evaluate_command_writes_report(tmp_path):
     rows = [ScoreRow(pd.Timestamp(r["asof"]).date(), r["ticker"], r["score"], r["value"],
                      observed_at=r["observed_at"]) for r in recs]
     log = tmp_path / "log"
-    Collector(log).run([ListSource(rows)], now=datetime(2026, 1, 1, tzinfo=UTC))
-    plan = {**PLAN, "sample": {**PLAN["sample"], "first_asof": "2025-01-01"}}
+    Collector(log).run([ListSource(rows)], now=datetime(2027, 1, 1, tzinfo=UTC))
+    # Everything is logged at once here, long after the as-of dates, so allow any lag.
+    plan = {**PLAN, "sample": {**PLAN["sample"], "first_asof": "2025-01-01",
+                               "max_log_lag_days": 100000}}
     plan_path = tmp_path / "plan.json"
     plan_path.write_text(_json.dumps({**plan, "id": "test"}))
     out = tmp_path / "out"
     code = main(["--log-dir", str(log), "--prices", str(prices), "--yahoo-suffix", ".X",
                  "evaluate", "--plan", str(plan_path), "--out", str(out)])
-    # The ledger's logged_at (2026-01-01) is unrelated to the plan's rules, which use observed_at.
     assert code == 0
     text = (out / "report.md").read_text()
     assert "Pre-registered hypotheses" in text and "| primary | H1 |" in text
