@@ -8,7 +8,9 @@ For every symbol it writes, overwriting the previous version atomically:
 
 - ``data/prices/<SYM>.csv``         date,close,high,low,volume  adjusted for splits and dividends
                                      (the format ``score_validation.data.store`` reads);
-- ``data/prices/raw/<SYM>.csv``     date,open,high,low,close,adjclose,volume  as traded;
+- ``data/prices/raw/<SYM>.csv``     date,open,high,low,close,adjclose,volume  as Yahoo reports
+                                     them: ``close`` is split-adjusted but not dividend-adjusted,
+                                     ``adjclose`` is adjusted for both;
 - ``data/prices/events/<SYM>.csv``  date,type,value  dividends (amount) and splits (ratio);
 - ``data/prices/_quote_meta.csv``   yahoo_ticker,currency,instrument_type,exchange_tz;
 

@@ -1,4 +1,4 @@
-"""Command line: ``python -m score_validation.walkforward run | report | verify``."""
+"""Command line: ``python -m score_validation.walkforward run | report | evaluate | verify``."""
 
 from __future__ import annotations
 
@@ -69,6 +69,108 @@ def cmd_report(a) -> int:
     return 0
 
 
+def cmd_evaluate(a) -> int:
+    """Evaluate the ledger against a locked plan and write a report folder."""
+    import csv as _csv
+
+    from score_validation.walkforward import study
+
+    _, log_dir, prices = _paths(a)
+    plan = study.load_plan(a.plan)
+    records = Collector(log_dir).log.records()
+    ok, chain = Collector(log_dir).log.verify()
+    snap = study.snapshot_panel(records, plan)
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    scores = [c for c in snap.columns if c not in ("date", "ticker")]
+    lines = [f"# Walk-forward evaluation ({plan['id']})", "",
+             f"- ledger: {len(records)} records; {chain}",
+             f"- as-of dates in sample: {snap['date'].nunique() if not snap.empty else 0}"
+             + (f" ({snap['date'].min().date()} to {snap['date'].max().date()})" if not snap.empty else ""),
+             (f"- names per date: {snap.groupby('date').size().min() if not snap.empty else 0}"
+              f"-{snap.groupby('date').size().max() if not snap.empty else 0}")]
+    if snap.empty:
+        lines.append("\nNo snapshot passes the plan's sample rules yet.")
+        (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print("\n".join(lines))
+        return 0 if ok else 1
+    tickers = sorted(snap["ticker"].unique())
+    to_col = {t: t + a.yahoo_suffix for t in tickers}
+    closes = load_field(list(to_col.values()), "close", prices)
+    last_bar = closes.index.max().date() if not closes.empty else None
+    lines.append(f"- last price bar: {last_bar}")
+    b = plan.get("baselines", {})
+    kw = {"horizons": (1, 5, 20), "ticker_to_price": to_col, "past_vol": b.get("past_vol", 60),
+          "mom": tuple(b.get("mom", (252, 21))), "ret_short": b.get("ret_short", 20)}
+    panels = {"primary": study.attach_outcomes(snap, closes, entry=plan["entry"]["primary"], **kw)}
+    rob = plan["entry"].get("robustness")
+    if rob:
+        panels[rob] = study.attach_outcomes(snap, closes, entry=rob, **kw)
+    res = study.evaluate_plan(plan, panels)
+    res.to_csv(out / "hypotheses.csv", index=False)
+    fmt = lambda x: "" if pd.isna(x) else (f"{x:.4f}" if isinstance(x, float) else str(x))
+    cols = ["family", "id", "score", "outcome", "entry", "n_dates", "n_eff", "estimate", "se",
+            "t", "p", "p_holm", "verdict"]
+    lines += ["", "## Pre-registered hypotheses", "",
+              "| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
+    lines += ["| " + " | ".join(fmt(r[c]) for c in cols) + " |" for _, r in res.iterrows()]
+    lines += ["", ("Rows labelled *smoke test* have fewer than 10 effective observations; they say "
+                   "nothing about the scores yet. *Not distinguishable* is not *no effect*.")]
+
+    min_names = plan["sample"].get("min_names", 20)
+    grid = study.ic_grid(panels["primary"], scores, (1, 5, 20), min_names)
+    grid.to_csv(out / "exploratory_ic.csv", index=False)
+    lines += ["", "## Exploratory: rank IC grid (no claims)", "",
+              grid.to_string(index=False, float_format=lambda x: f"{x:.3f}") if not grid.empty
+              else "nothing matured yet"]
+    if a.sectors and Path(a.sectors).exists():
+        with open(a.sectors, encoding="utf-8") as f:
+            sectors = {r["ticker"]: r["sector"] for r in _csv.DictReader(f)}
+        srows = []
+        for sc in scores:
+            for oc in ("fwd_ret_1", "fwd_ret_5"):
+                ser = study.sector_neutral_ic(panels["primary"], sc, oc, sectors, min_names)
+                mt = study.nw_mean_test(ser.to_numpy(), int(oc.rsplit("_", 1)[1]) - 1)
+                srows.append({"score": sc, "outcome": oc, "n_dates": mt.n, "mean_ic": mt.mean,
+                              "t": mt.t, "p": mt.p_two})
+        sdf = pd.DataFrame(srows)
+        sdf.to_csv(out / "exploratory_sector_neutral_ic.csv", index=False)
+        lines += ["", "## Exploratory: sector-neutral IC", "",
+                  sdf.to_string(index=False, float_format=lambda x: f"{x:.3f}")]
+    st = study.staleness(snap, scores)
+    st.to_csv(out / "staleness.csv", index=False)
+    summ = st.groupby("score")[["share_tied", "share_unchanged", "rank_autocorr"]].mean()
+    lines += ["", "## Coverage and staleness (mean over dates)", "",
+              summ.to_string(float_format=lambda x: f"{x:.2f}"),
+              "", "Largest group of identical values per date:", "",
+              st[st["largest_tie"] > 2][["date", "score", "largest_tie", "tie_value"]]
+              .to_string(index=False) if (st["largest_tie"] > 2).any() else "none above 2"]
+    qs = []
+    for sc, oc in (("composite", "fwd_ret_1"), ("technical", "fwd_ret_1"), ("risk", "fwd_vol_5")):
+        if sc in panels["primary"] and oc in panels["primary"]:
+            q = study.quintile_means(panels["primary"], sc, oc, min_names=min_names)
+            q.assign(score=sc, outcome=oc).to_csv(out / f"quintiles_{sc}_{oc}.csv", index=False)
+            qs.append((f"{sc} → {oc}", q))
+    if a.plots:
+        try:
+            from score_validation.walkforward import plots
+        except ImportError:
+            print("matplotlib is not installed; skipping plots")
+        else:
+            plots.hypothesis_forest(res, out / "hypotheses.png")
+            ics = {h["id"]: study.daily_ic(panels["primary"], h["score"],
+                                           f"{h['outcome']}_{h['horizon']}", min_names)
+                   for h in plan["primary"] if h["kind"] == "ic"}
+            plots.cumulative_ic(ics, out / "cumulative_ic.png", "Running mean IC, 1-day return")
+            plots.quintile_panels(qs, out / "quintiles.png")
+            plots.staleness_panels(st, out / "staleness.png")
+            lines += ["", "Figures: hypotheses.png, cumulative_ic.png, quintiles.png, staleness.png"]
+    text = "\n".join(lines) + "\n"
+    (out / "report.md").write_text(text, encoding="utf-8")
+    print(text)
+    return 0 if ok else 1
+
+
 def cmd_verify(a) -> int:
     ok, message = Collector(Path(a.log_dir)).log.verify()
     print(message)
@@ -92,6 +194,12 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--max-lag-days", type=int, default=1)
     q.add_argument("--min-names", type=int, default=5)
     q.set_defaults(fn=cmd_report)
+    e = sub.add_parser("evaluate", help="evaluate against a locked plan and write a report folder")
+    e.add_argument("--plan", required=True, help="pre-registration JSON")
+    e.add_argument("--out", required=True, help="folder for report.md, CSVs and figures")
+    e.add_argument("--sectors", default="", help="CSV with ticker,sector for sector-neutral IC")
+    e.add_argument("--plots", action="store_true", help="also write PNG figures (needs matplotlib)")
+    e.set_defaults(fn=cmd_evaluate)
     v = sub.add_parser("verify", help="check the ledger chain")
     v.set_defaults(fn=cmd_verify)
     a = p.parse_args(argv)

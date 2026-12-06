@@ -18,6 +18,9 @@ dependencies = [
 dev = [
     "pytest>=8.2",
 ]
+plots = [
+    "matplotlib>=3.8",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["score_validation"]

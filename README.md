@@ -150,6 +150,33 @@ confidence interval rests on.
 A source other than a folder (a database export, an API client) is any object with a `name` and a
 `rows()` method returning `(list[ScoreRow], list[str])`.
 
+### Prices without yfinance
+
+`scripts/fetch_prices.py` downloads daily bars from Yahoo's chart endpoint with the standard
+library only (split- and dividend-adjusted closes, plus raw bars and dividend/split events), and
+`scripts/install_price_schedule.sh` runs it on weekdays with launchd on macOS. A shorter or older
+download never overwrites a longer file.
+
+### Pre-registered evaluation
+
+Write the plan before looking at outcomes, record its SHA-256 in [PREREGISTRATIONS.md](PREREGISTRATIONS.md),
+then evaluate against it:
+
+```bash
+python -m score_validation.walkforward --yahoo-suffix .IS --tz Europe/Istanbul \
+    evaluate --plan data/prereg/plan.json --out data/reports/latest --sectors data/meta/sectors.csv --plots
+```
+
+The plan (JSON) fixes which snapshots count (first/last as-of date, earliest observation time,
+same-day only), the entry rule, and the primary and secondary hypotheses. Two kinds are supported:
+`ic` (mean daily Spearman IC) and `incremental` (Fama-MacBeth coefficient of the score after a
+baseline such as past volatility; use `model: "loglin"` for volatility or `"rank_poly3"` for
+returns, because a plain rank-on-rank control lets a score that merely re-measures the baseline
+look informative, see `test_null_size_of_incremental_models`). Inference is a Newey-West t-test of
+the daily series (lag = horizon - 1) with Holm adjustment across the primary family. The output
+folder holds `report.md`, CSVs (hypotheses, exploratory IC grid, sector-neutral IC, quintiles,
+staleness) and, with `--plots` and matplotlib, four PNG figures.
+
 ## Credit
 
 These tools were developed during the Bocconi team's work for the Bloomberg Global Trading
@@ -187,6 +214,9 @@ Kullanım örnekleri yukarıdaki İngilizce bölümde.
 (`data/inbox/` içindeki CSV/JSON dosyalarından), fiyatları günceller; `report` olgunlaşmış skorların
 kapsama ve rank IC raporunu verir; `verify` hash zincirini doğrular. Geriye dönük doldurulmuş
 kayıtlar (as-of tarihinden 1 günden fazla sonra loglananlar) varsayılan olarak dışarıda bırakılır.
+`evaluate`, sonuçlara bakmadan önce yazılıp hash'i [PREREGISTRATIONS.md](PREREGISTRATIONS.md)'ye
+kaydedilen bir plana (JSON) göre değerlendirir: Newey-West t testi, Holm düzeltmesi, artımlı
+(Fama-MacBeth) testler, sektör-nötr IC, quintile'lar, bayatlık ölçüleri ve isteğe bağlı grafikler.
 
 **Kaynak ve emek:** Bu araçlar, Bocconi takımının Bloomberg Global Trading Challenge 2026 çalışması
 sırasında geliştirildi. Takım: Defne Deren Köse, Christina Christodoulou, Zeynep Dide Cavus,
