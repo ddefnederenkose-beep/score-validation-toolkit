@@ -47,9 +47,12 @@ Pick the source closest to where scores already live, in `walkforward.toml`:
 | `http` | scores are behind an API | a URL returning JSON rows; bearer token from `token_env` |
 
 Row layout (any source): wide `date, ticker, <score_a>, <score_b>, ...` or long
-`date, ticker, score, value`. `date` is `YYYY-MM-DD HH:MM` in exchange-local time: the time the
-score was produced or read. Empty cell = missing (never write 0 for "no data"); text cells are
-skipped and reported.
+`date, ticker, score, value`. `date` is `YYYY-MM-DD HH:MM` in exchange-local time: **the time
+the snapshot was read** (when the export ran), not when each score was produced. A plan's
+observation rule ("read after 18:10 on the as-of day") refers to that time; scores produced
+earlier in the day are part of the evening snapshot. Empty cell = missing (never write 0 for "no
+data"); text cells are skipped and reported. Any extra column is read as a score, so keep
+production timestamps in your own system, not in the export.
 
 **The one rule that matters:** a source returns only the scores that exist *now* (the latest per
 ticker and score). Never point it at a history table. The ledger stamps every new row with the time
