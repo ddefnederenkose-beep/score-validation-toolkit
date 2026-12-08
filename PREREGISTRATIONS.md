@@ -15,3 +15,5 @@ A plan is never edited. A change is a new, dated plan that states what changed a
 | 2026-12-06b (amends 2026-12-06) | `2026-12-06b_prereg.json` | `864dda8bc71c4e2744691d40b32e7db9a6b328764d0d9f4e9218d26c1125bd4a` |
 | 2026-12-08c (amends 2026-12-06b) | `2026-12-08c_prereg.md` | `bb26ac89e8d3792dc4fbd31278bb25714fe0744413b7f796ebcf2c8ba7db0f11` |
 | 2026-12-08c (amends 2026-12-06b) | `2026-12-08c_prereg.json` | `37aeae996ed5e43361b260609db504456511eb228cca8b1670849f57166d5dce` |
+| 2026-12-08-bist100 (separate universe and ledger) | `2026-12-08-bist100_prereg.md` | `6ffe9402a77d549d6bd2bd66338bf6acc7e0d262457b0d2fae8bd030a52f87e0` |
+| 2026-12-08-bist100 (separate universe and ledger) | `2026-12-08-bist100_prereg.json` | `dff445906a2f6b88983f44594a22372d695bd289ab773b3b6358ba8380b83fdc` |
