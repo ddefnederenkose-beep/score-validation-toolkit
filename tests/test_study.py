@@ -281,6 +281,21 @@ def test_evaluate_command_writes_report(tmp_path):
     assert "Pre-registered hypotheses" in text and "| primary | H1 |" in text
     res = pd.read_csv(out / "hypotheses.csv").set_index("id")
     assert res.loc["H1", "n_dates"] == 30 and res.loc["H1", "estimate"] > 0
+    # The report says what it was computed from, so it can be reproduced later.
+    import hashlib
+    assert f"price coverage: {px.shape[1]}/{px.shape[1]} names have a bar on" in text
+    assert hashlib.sha256(plan_path.read_bytes()).hexdigest() in text
+    assert recs and "## Provenance" in text and "ledger head:" in text
+
+
+def test_price_coverage_names_the_symbols_that_lag_behind():
+    from score_validation.walkforward.pipeline import price_coverage
+
+    idx = pd.to_datetime(["2026-12-07", "2026-12-08"])
+    closes = pd.DataFrame({"A.X": [1.0, 1.1], "B.X": [2.0, np.nan]}, index=idx)
+    line = price_coverage(closes, ["A.X", "B.X", "C.X"])
+    assert line.startswith("price coverage: 1/3 names have a bar on 2026-12-08")
+    assert "B.X (2026-12-07)" in line and "C.X (no file)" in line
 
 
 # --- permutation inference --------------------------------------------------------------------

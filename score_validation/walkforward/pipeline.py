@@ -19,7 +19,10 @@ configuration and a plan template.
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
+import platform
+import subprocess
 import tomllib
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -69,6 +72,7 @@ def evaluate_to_folder(log_dir: Path, prices: Path, plan_path: Path, out: Path, 
     closes = load_field(list(to_col.values()), "close", prices)
     last_bar = closes.index.max().date() if not closes.empty else None
     lines.append(f"- last price bar: {last_bar}")
+    lines.append("- " + price_coverage(closes, list(to_col.values())))
     b = plan.get("baselines", {})
     kw = {"horizons": (1, 5, 20), "ticker_to_price": to_col, "past_vol": b.get("past_vol", 60),
           "mom": tuple(b.get("mom", (252, 21))), "ret_short": b.get("ret_short", 20),
@@ -143,10 +147,61 @@ def evaluate_to_folder(log_dir: Path, prices: Path, plan_path: Path, out: Path, 
                 plots.quintile_panels(qs, out / "quintiles.png")
             plots.staleness_panels(st, out / "staleness.png")
             lines += ["", "Figures: hypotheses.png, cumulative_ic.png, quintiles.png, staleness.png"]
+    lines += ["", "## Provenance", ""]
+    lines += [f"- {k}: {v}" for k, v in provenance(plan_path, records, prices,
+                                                   list(to_col.values())).items()]
     text = "\n".join(lines) + "\n"
     (out / "report.md").write_text(text, encoding="utf-8")
     echo(text)
     return ok, res
+
+
+def price_coverage(closes: pd.DataFrame, columns: list[str]) -> str:
+    """One line: how many of ``columns`` have a bar on the latest date, and which lag behind."""
+    if closes.empty:
+        return f"price coverage: 0/{len(columns)} names have price files"
+    last = closes.index.max()
+    behind = []
+    for c in columns:
+        if c not in closes.columns:
+            behind.append(f"{c} (no file)")
+            continue
+        seen = closes[c].dropna()
+        if seen.empty or seen.index.max() < last:
+            behind.append(f"{c} ({seen.index.max().date() if not seen.empty else 'no bars'})")
+    have = len(columns) - len(behind)
+    return (f"price coverage: {have}/{len(columns)} names have a bar on {last.date()}"
+            + (f"; behind: {', '.join(behind)}" if behind else ""))
+
+
+def _sha256_file(path: Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def provenance(plan_path: Path, records: list[dict], prices: Path, price_columns: list[str]) -> dict:
+    """What the report was computed from, so that it can be reproduced: plan file hash, ledger
+    head, a hash over the price files used, code and library versions, and the time."""
+    digest = hashlib.sha256()
+    for c in sorted(price_columns):
+        f = Path(prices) / f"{c}.csv"
+        if f.exists():
+            digest.update(f"{c}:{_sha256_file(f)}\n".encode())
+    try:
+        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"],
+                                cwd=Path(__file__).resolve().parent, capture_output=True,
+                                text=True, timeout=5, check=False).stdout.strip() or "unknown"
+    except (OSError, subprocess.SubprocessError):
+        commit = "unknown"
+    import numpy
+    import scipy
+    return {
+        "plan file sha256": _sha256_file(plan_path),
+        "ledger head": f"{records[-1]['hash']} ({len(records)} records)" if records else "empty",
+        "price files sha256": f"{digest.hexdigest()} ({len(price_columns)} names)",
+        "code": f"{commit}; python {platform.python_version()}, numpy {numpy.__version__}, "
+                f"pandas {pd.__version__}, scipy {scipy.__version__}",
+        "computed at (UTC)": datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S"),
+    }
 
 
 # --- configuration ----------------------------------------------------------------------------
