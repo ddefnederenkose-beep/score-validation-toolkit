@@ -186,9 +186,24 @@ same-day only), the entry rule, and the primary and secondary hypotheses. Two ki
 baseline such as past volatility; use `model: "loglin"` for volatility or `"rank_poly3"` for
 returns, because a plain rank-on-rank control lets a score that merely re-measures the baseline
 look informative, see `test_null_size_of_incremental_models`). Inference is a Newey-West t-test of
-the daily series (lag = horizon - 1) with Holm adjustment across the primary family. The output
-folder holds `report.md`, CSVs (hypotheses, exploratory IC grid, sector-neutral IC, quintiles,
-staleness) and, with `--plots` and matplotlib, four PNG figures.
+the daily series (lag = horizon - 1) with Holm adjustment across the primary family; the family is
+the plan's primary list, so a primary that cannot be computed yet still counts (as p = 1). The
+output folder holds `report.md`, `manifest.json`, CSVs (hypotheses, exploratory IC grid,
+sector-neutral IC, quintiles, staleness) and, with `--plots` and matplotlib, four PNG figures. The
+report also checks the price files (bars that are not finite and positive or whose close lies
+outside the day's range) and lists weekdays on which no price file has a bar, for a person to
+confirm as exchange holidays.
+
+Three options keep repeated looks honest:
+
+- `--blind`: a quality-only report for routine checks (coverage, maturity, price and calendar
+  checks, staleness). Estimates, p-values, verdicts and exploratory tables are not written.
+- `--cutoff YYYY-MM-DD`: only records logged and price bars dated on or before that day, so a read
+  produced late, or reproduced months later, sees the same data.
+- `--official --cutoff ... --registry PREREGISTRATIONS.md`: a formal read. Refused (exit code 4,
+  nothing written) unless the ledger chain is intact, the output folder is new, and the plan's
+  SHA-256 is in the registry. The plan, sector file and price files used are copied to
+  `inputs/` next to the report.
 
 ## Credit
 

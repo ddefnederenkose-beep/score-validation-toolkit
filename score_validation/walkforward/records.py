@@ -6,8 +6,8 @@ Two layouts are accepted, with the same column names in CSV and JSON:
 * long: ``date, ticker, score, value`` (one row per score).
 
 ``date`` may carry a time (``2026-12-01 10:30``); the time is kept as ``observed_at`` so that
-several snapshots in one day stay distinct. Empty cells and ``NaN`` are *missing*, never 0: they
-are simply not logged. Text cells (``BULLISH``) are not numbers and are reported as skipped.
+several snapshots in one day stay distinct. Empty cells, ``NaN`` and dash placeholders (``-``,
+``—``, ``---``) are *missing*, never 0: they are simply not logged. Text cells (``BULLISH``) are not numbers and are reported as skipped.
 """
 
 from __future__ import annotations
@@ -18,7 +18,10 @@ from datetime import date
 
 from score_validation.data.csvio import parse_number
 
-_MISSING = {"", "nan", "na", "n/a", "none", "null", "-"}
+# Placeholders a table shows for "no value": a dash of any width (hyphen, en dash, em dash,
+# minus sign), repeated or not, counts as missing.
+_MISSING = {"", "nan", "na", "n/a", "none", "null"}
+_DASHES = set("-\u2010\u2011\u2012\u2013\u2014\u2015\u2212")
 _RESERVED = {"date", "ticker", "score", "value", "observed_at", "timestamp", "time", "source"}
 
 
@@ -44,7 +47,7 @@ def _number(raw: object, delimiter: str) -> float | None:
         value = float(raw)
     else:
         text = str(raw).strip()
-        if text.lower() in _MISSING:
+        if text.lower() in _MISSING or set(text) <= _DASHES:
             return None
         value = parse_number(text, delimiter)
     return value if math.isfinite(value) else None

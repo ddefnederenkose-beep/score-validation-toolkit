@@ -247,17 +247,35 @@ def nw_mean_test(x, lag: int = 0) -> MeanTest:
     return MeanTest(n, float(m), se, t, p)
 
 
-def holm(pvalues: list[float]) -> list[float]:
-    """Holm step-down adjusted p-values (NaN entries are left out and stay NaN)."""
+def holm(pvalues: list[float], m: int | None = None) -> list[float]:
+    """Holm step-down adjusted p-values. NaN entries stay NaN.
+
+    ``m`` is the size of the family. By default it is the number of finite p-values; pass the
+    number of hypotheses the plan names to keep the family fixed: a hypothesis that cannot be
+    computed yet (too few matured dates) then still counts, as if its p-value were 1, so the
+    others are not adjusted over a smaller family than the one that was registered.
+    """
     idx = [i for i, p in enumerate(pvalues) if p is not None and math.isfinite(p)]
     order = sorted(idx, key=lambda i: pvalues[i])
-    m = len(order)
+    m = len(order) if m is None else int(m)
+    if m < len(order):
+        raise ValueError("family size m is smaller than the number of p-values")
     adj = [math.nan] * len(pvalues)
     running = 0.0
     for rank, i in enumerate(order):
         running = max(running, min(1.0, (m - rank) * pvalues[i]))
         adj[i] = running
     return adj
+
+
+def lag1_autocorr(x) -> float:
+    """First-order autocorrelation of a daily series (NaN below 4 values). A diagnostic for
+    serial dependence in daily IC series of 1-day hypotheses; it does not change any p-value."""
+    v = np.asarray(x, float)
+    v = v[np.isfinite(v)]
+    if len(v) < 4 or v[:-1].std() == 0 or v[1:].std() == 0:
+        return math.nan
+    return float(np.corrcoef(v[:-1], v[1:])[0, 1])
 
 
 def _rank01(s: pd.Series) -> pd.Series:
@@ -440,6 +458,7 @@ def evaluate_plan(plan: dict, panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
                 "outcome": f"{h['outcome']}_{h['horizon']}", "entry": h.get("entry", plan["entry"]["primary"]),
                 "n_dates": mt.n, "n_eff": n_eff, "estimate": mt.mean, "se": mt.se, "t": mt.t,
                 "p": p, "inference": inference, "expected_sign": h.get("expected_sign", 1),
+                "ic_ac1": lag1_autocorr(s.to_numpy()),
             })
     res = pd.DataFrame(rows)
     if res.empty:
@@ -447,7 +466,9 @@ def evaluate_plan(plan: dict, panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
     prim = res["family"] == "primary"
     res["p_holm"] = np.nan
     if plan.get("adjust", "holm") == "holm":
-        res.loc[prim, "p_holm"] = holm(res.loc[prim, "p"].tolist())
+        # The family is the plan's primary list, fixed in advance: a primary that is not
+        # computable yet still counts in m (see ``holm``).
+        res.loc[prim, "p_holm"] = holm(res.loc[prim, "p"].tolist(), m=int(prim.sum()))
     else:
         res.loc[prim, "p_holm"] = res.loc[prim, "p"]
 

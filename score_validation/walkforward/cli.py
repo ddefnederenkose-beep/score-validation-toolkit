@@ -4,6 +4,7 @@ verify``. ``daily`` with ``--config`` is the one command a scheduler needs."""
 from __future__ import annotations
 
 import argparse
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -72,10 +73,26 @@ def cmd_report(a) -> int:
 
 
 def cmd_evaluate(a) -> int:
-    """Evaluate the ledger against a locked plan and write a report folder."""
+    """Evaluate the ledger against a locked plan and write a report folder.
+
+    Exit codes: 0 ok; 1 the ledger chain is broken (the report says so in its first lines);
+    4 an official read was refused and nothing was written."""
+    import shlex
+    from datetime import date
+
+    from score_validation.walkforward.pipeline import OfficialReadRefused
+
     _, log_dir, prices = _paths(a)
-    ok, _ = evaluate_to_folder(log_dir, prices, Path(a.plan), Path(a.out), suffix=a.yahoo_suffix,
-                               sectors_path=Path(a.sectors) if a.sectors else None, plots=a.plots)
+    try:
+        ok, _ = evaluate_to_folder(
+            log_dir, prices, Path(a.plan), Path(a.out), suffix=a.yahoo_suffix,
+            sectors_path=Path(a.sectors) if a.sectors else None, plots=a.plots,
+            cutoff=date.fromisoformat(a.cutoff) if a.cutoff else None, blind=a.blind,
+            official=a.official, registry=Path(a.registry) if a.registry else None,
+            command=shlex.join(["python", "-m", "score_validation.walkforward", *a.argv]))
+    except OfficialReadRefused as exc:
+        print(f"OFFICIAL READ REFUSED: {exc}")
+        return 4
     return 0 if ok else 1
 
 
@@ -128,6 +145,14 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--out", required=True, help="folder for report.md, CSVs and figures")
     e.add_argument("--sectors", default="", help="CSV with ticker,sector for sector-neutral IC")
     e.add_argument("--plots", action="store_true", help="also write PNG figures (needs matplotlib)")
+    e.add_argument("--cutoff", default="", help="YYYY-MM-DD: use only records logged and price "
+                   "bars dated on or before this day (deferred or reproduced reads)")
+    e.add_argument("--blind", action="store_true", help="quality-only report: no estimates, "
+                   "p-values, verdicts or exploratory tables (routine weekly checks)")
+    e.add_argument("--official", action="store_true", help="formal read: needs --cutoff and "
+                   "--registry, an intact chain and a new output folder; copies inputs")
+    e.add_argument("--registry", default="", help="PREREGISTRATIONS.md that must list the plan's "
+                   "SHA-256 (official reads)")
     e.set_defaults(fn=cmd_evaluate)
     dly = sub.add_parser("daily", help="the configured daily run: log, prices, verify, evaluate")
     dly.set_defaults(fn=cmd_daily)
@@ -137,4 +162,5 @@ def main(argv: list[str] | None = None) -> int:
     v = sub.add_parser("verify", help="check the ledger chain")
     v.set_defaults(fn=cmd_verify)
     a = p.parse_args(argv)
+    a.argv = list(sys.argv[1:] if argv is None else argv)
     return a.fn(a)

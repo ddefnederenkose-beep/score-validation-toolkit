@@ -22,13 +22,15 @@ import csv
 import hashlib
 import json
 import platform
+import shutil
 import subprocess
 import tomllib
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 
 from score_validation.data.store import load_field
@@ -44,24 +46,121 @@ def plan_uses_ranges(plan: dict) -> bool:
     return any(h.get("outcome") in names or h.get("control") in names for h in hs)
 
 
+class OfficialReadRefused(RuntimeError):
+    """An official read was asked for but a precondition failed; nothing was written."""
+
+
+def _logged_day(rec: dict, tz: str):
+    return (pd.Timestamp(rec["logged_at"]).tz_convert(tz).tz_localize(None).normalize()
+            if "logged_at" in rec else None)
+
+
+def cut_records(records: list[dict], cutoff: date, tz: str) -> tuple[list[dict], bool]:
+    """Records written on or before ``cutoff`` (calendar day in ``tz``), and whether they form a
+    prefix of the ledger (they should: the ledger is append-only and written in time order)."""
+    limit = pd.Timestamp(cutoff)
+    keep = [i for i, r in enumerate(records)
+            if _logged_day(r, tz) is None or _logged_day(r, tz) <= limit]
+    return [records[i] for i in keep], keep == list(range(len(keep)))
+
+
+def price_sanity(closes: pd.DataFrame, highs: pd.DataFrame | None,
+                 lows: pd.DataFrame | None) -> str:
+    """One line: bars whose close/high/low is not finite and positive, or whose close lies
+    outside [low, high] (all three are adjusted by the same factor)."""
+    bad: dict[str, int] = {}
+    for c in closes.columns:
+        px = closes[c].dropna()
+        flag = ~np.isfinite(px) | (px <= 0)
+        if highs is not None and lows is not None and c in highs and c in lows:
+            hi = highs[c].reindex(px.index)
+            lo = lows[c].reindex(px.index)
+            ok = np.isfinite(hi) & np.isfinite(lo)
+            flag |= ok & ((hi <= 0) | (lo <= 0) | (hi < lo)
+                          | (px > hi * (1 + 1e-4)) | (px < lo * (1 - 1e-4)))
+        if int(flag.sum()):
+            bad[c] = int(flag.sum())
+    if not bad:
+        return f"price sanity: no bad bars in {len(closes.columns)} names"
+    worst = ", ".join(f"{k} ({v})" for k, v in sorted(bad.items(), key=lambda x: -x[1])[:5])
+    return (f"price sanity: {sum(bad.values())} bad bars in {len(bad)} names: {worst}"
+            " (check the price files before reading the results)")
+
+
+def calendar_gaps(closes: pd.DataFrame, start) -> str:
+    """One line: weekdays from ``start`` to the last bar on which no price file has a bar.
+    The price files are the trading calendar; such a day is an exchange holiday or a day the
+    provider missed for every name, and only a person can tell which."""
+    if closes.empty:
+        return "calendar: no price bars"
+    span = pd.bdate_range(pd.Timestamp(start), closes.index.max())
+    gaps = span.difference(closes.index)
+    if not len(gaps):
+        return f"calendar: every weekday since {pd.Timestamp(start).date()} has price bars"
+    days = ", ".join(str(d.date()) for d in gaps)
+    return (f"calendar: weekdays without any price bar since {pd.Timestamp(start).date()}: {days}"
+            " (confirm each is an exchange holiday)")
+
+
 def evaluate_to_folder(log_dir: Path, prices: Path, plan_path: Path, out: Path, *,
                        suffix: str = "", sectors_path: Path | None = None, plots: bool = False,
-                       echo=print) -> tuple[bool, pd.DataFrame]:
-    """Evaluate the ledger against a locked plan; write report.md, CSVs and (optionally) PNGs to
-    ``out``. Returns (ledger chain intact, hypotheses table)."""
+                       echo=print, cutoff: date | None = None, blind: bool = False,
+                       official: bool = False, registry: Path | None = None,
+                       command: str = "") -> tuple[bool, pd.DataFrame]:
+    """Evaluate the ledger against a locked plan; write report.md, CSVs, manifest.json and
+    (optionally) PNGs to ``out``. Returns (ledger chain intact, hypotheses table).
+
+    ``cutoff``: use only ledger records written on or before this day and price bars up to it,
+    so that a report produced later (a deferred read, a reproduction) sees the same data.
+    ``blind``: a quality-only report for routine weekly checks; estimates, p-values, verdicts and
+    the exploratory tables are not computed into the report, so nobody sees interim results.
+    ``official``: a formal read. Refused (``OfficialReadRefused``, nothing written) unless a
+    cutoff is given, ``out`` is new or empty, the ledger chain is intact, the records up to the
+    cutoff are a prefix of the ledger, and the plan file's SHA-256 appears in ``registry``
+    (``PREREGISTRATIONS.md``). The plan, the sector file and every price file used are copied
+    to ``out/inputs/`` so that the read can be reproduced after the provider revises prices.
+    """
     plan = study.load_plan(plan_path)
-    records = Collector(log_dir).log.records()
+    tz = plan.get("timezone", "UTC")
+    all_records = Collector(log_dir).log.records()
     ok, chain = Collector(log_dir).log.verify()
-    snap = study.snapshot_panel(records, plan)
+    records, is_prefix = (cut_records(all_records, cutoff, tz) if cutoff
+                          else (all_records, True))
     out = Path(out)
+    if official:
+        problems = []
+        if cutoff is None:
+            problems.append("an official read needs --cutoff")
+        if out.exists() and any(out.iterdir()):
+            problems.append(f"{out} already holds files (official reads are written once)")
+        if not ok:
+            problems.append(f"ledger: {chain}")
+        if not is_prefix:
+            problems.append("records up to the cutoff are not a prefix of the ledger")
+        if registry is None or not Path(registry).exists():
+            problems.append("an official read needs --registry PREREGISTRATIONS.md")
+        elif _sha256_file(plan_path) not in Path(registry).read_text(encoding="utf-8"):
+            problems.append(f"plan SHA-256 {_sha256_file(plan_path)} is not in {registry}")
+        if problems:
+            raise OfficialReadRefused("; ".join(problems))
+    snap = study.snapshot_panel(records, plan)
+    if cutoff is not None and not snap.empty:
+        snap = snap[snap["date"] <= pd.Timestamp(cutoff)].reset_index(drop=True)
     out.mkdir(parents=True, exist_ok=True)
     scores = [c for c in snap.columns if c not in ("date", "ticker")]
-    lines = [f"# Walk-forward evaluation ({plan['id']})", "",
-             f"- ledger: {len(records)} records; {chain}",
-             f"- as-of dates in sample: {snap['date'].nunique() if not snap.empty else 0}"
-             + (f" ({snap['date'].min().date()} to {snap['date'].max().date()})" if not snap.empty else ""),
-             (f"- names per date: {snap.groupby('date').size().min() if not snap.empty else 0}"
-              f"-{snap.groupby('date').size().max() if not snap.empty else 0}")]
+    min_names = plan["sample"].get("min_names", 20)
+    per_date = snap.groupby("date").size() if not snap.empty else pd.Series(dtype=int)
+    mode = "official read" if official else ("weekly check, blind" if blind else "interim")
+    lines = [f"# Walk-forward evaluation ({plan['id']}; {mode})", ""]
+    if not ok:
+        lines += ["**LEDGER CHAIN BROKEN: do not use this report.**", ""]
+    lines += [f"- ledger: {len(all_records)} records; {chain}"
+              + (f"; {len(records)} written on or before the cutoff {cutoff}" if cutoff else ""),
+              f"- as-of dates in sample: {snap['date'].nunique() if not snap.empty else 0}"
+              + (f" ({snap['date'].min().date()} to {snap['date'].max().date()})" if not snap.empty else ""),
+              (f"- names per date: {per_date.min() if len(per_date) else 0}"
+               f"-{per_date.max() if len(per_date) else 0}; dates with at least {min_names} "
+               f"names (min_names): {int((per_date >= min_names).sum())} of {len(per_date)}")]
     if snap.empty:
         lines.append("\nNo snapshot passes the plan's sample rules yet.")
         (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -70,51 +169,82 @@ def evaluate_to_folder(log_dir: Path, prices: Path, plan_path: Path, out: Path, 
     tickers = sorted(snap["ticker"].unique())
     to_col = {t: t + suffix for t in tickers}
     closes = load_field(list(to_col.values()), "close", prices)
+    highs = lows = None
+    if plan_uses_ranges(plan):
+        highs = load_field(list(to_col.values()), "high", prices)
+        lows = load_field(list(to_col.values()), "low", prices)
+    if cutoff is not None:
+        lim = pd.Timestamp(cutoff)
+        closes = closes[closes.index <= lim]
+        highs = highs[highs.index <= lim] if highs is not None else None
+        lows = lows[lows.index <= lim] if lows is not None else None
     last_bar = closes.index.max().date() if not closes.empty else None
-    lines.append(f"- last price bar: {last_bar}")
+    lines.append(f"- last price bar: {last_bar}" + (f" (cutoff {cutoff})" if cutoff else ""))
     lines.append("- " + price_coverage(closes, list(to_col.values())))
+    lines.append("- " + price_sanity(closes, highs, lows))
+    lines.append("- " + calendar_gaps(closes, snap["date"].min()))
     b = plan.get("baselines", {})
     kw = {"horizons": (1, 5, 20), "ticker_to_price": to_col, "past_vol": b.get("past_vol", 60),
           "mom": tuple(b.get("mom", (252, 21))), "ret_short": b.get("ret_short", 20),
           "past_pvol": b.get("past_pvol", 20), "atr": b.get("atr", 14)}
-    if plan_uses_ranges(plan):
-        kw["highs"] = load_field(list(to_col.values()), "high", prices)
-        kw["lows"] = load_field(list(to_col.values()), "low", prices)
+    if highs is not None:
+        kw["highs"], kw["lows"] = highs, lows
     panels = {"primary": study.attach_outcomes(snap, closes, entry=plan["entry"]["primary"], **kw)}
     rob = plan["entry"].get("robustness")
     if rob:
         panels[rob] = study.attach_outcomes(snap, closes, entry=rob, **kw)
-    res = study.evaluate_plan(plan, panels)
-    res.to_csv(out / "hypotheses.csv", index=False)
     fmt = lambda x: "" if pd.isna(x) else (f"{x:.4f}" if isinstance(x, float) else str(x))
-    cols = ["family", "id", "score", "outcome", "entry", "n_dates", "n_eff", "estimate", "se",
-            "t", "p", "p_holm", "verdict"]
-    lines += ["", "## Pre-registered hypotheses", "",
-              "| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
-    lines += ["| " + " | ".join(fmt(r[c]) for c in cols) + " |" for _, r in res.iterrows()]
-    lines += ["", ("Rows labelled *smoke test* have fewer than 10 effective observations; they say "
-                   "nothing about the scores yet. *Not distinguishable* is not *no effect*.")]
+    if blind:
+        res = _maturity_table(plan, panels, min_names)
+        res.to_csv(out / "hypotheses.csv", index=False)
+        cols = list(res.columns)
+        lines += ["", "## Pre-registered hypotheses: maturity only (blind)", "",
+                  "| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
+        lines += ["| " + " | ".join(fmt(r[c]) for c in cols) + " |" for _, r in res.iterrows()]
+        lines += ["", ("Blind report: estimates, p-values, verdicts and exploratory tables are "
+                       "withheld on purpose. Results are read only at the formal reads.")]
+    else:
+        res = study.evaluate_plan(plan, panels)
+        res.to_csv(out / "hypotheses.csv", index=False)
+        cols = ["family", "id", "score", "outcome", "entry", "n_dates", "n_eff", "estimate", "se",
+                "t", "p", "p_holm", "verdict"]
+        lines += ["", "## Pre-registered hypotheses", "",
+                  "| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
+        lines += ["| " + " | ".join(fmt(r[c]) for c in cols) + " |" for _, r in res.iterrows()]
+        n_prim = len(plan.get("primary", []))
+        lines += ["", ("Rows labelled *smoke test* have fewer than 10 effective observations; they say "
+                       "nothing about the scores yet. *Not distinguishable* is not *no effect*. "
+                       f"Holm is applied over the {n_prim} registered primaries; one that is not "
+                       "computable yet counts as p = 1. Rows marked *not computable* had no usable "
+                       "dates (constant scores, ties, collinear controls) and are not results.")]
+        ac = res[(res["family"] == "primary") & (res["outcome"].str.endswith("_1"))]
+        ac = ac[ac["ic_ac1"].abs() > 0.3] if "ic_ac1" in ac else ac.iloc[0:0]
+        if not ac.empty:
+            lines += ["", "Serial-dependence warning (diagnostic, p-values unchanged): daily series "
+                      "with lag-1 autocorrelation above 0.3: "
+                      + ", ".join(f"{r['id']} ({r['ic_ac1']:.2f})" for _, r in ac.iterrows())
+                      + ". Read their p-values with care; the locked test is not changed."]
 
-    min_names = plan["sample"].get("min_names", 20)
-    grid = study.ic_grid(panels["primary"], scores, (1, 5, 20), min_names)
-    grid.to_csv(out / "exploratory_ic.csv", index=False)
-    lines += ["", "## Exploratory: rank IC grid (no claims)", "",
-              grid.to_string(index=False, float_format=lambda x: f"{x:.3f}") if not grid.empty
-              else "nothing matured yet"]
-    if sectors_path and Path(sectors_path).exists():
-        with open(sectors_path, encoding="utf-8") as f:
-            sectors = {r["ticker"]: r["sector"] for r in csv.DictReader(f)}
-        srows = []
-        for sc in scores:
-            for oc in ("fwd_ret_1", "fwd_ret_5"):
-                ser = study.sector_neutral_ic(panels["primary"], sc, oc, sectors, min_names)
-                mt = study.nw_mean_test(ser.to_numpy(), int(oc.rsplit("_", 1)[1]) - 1)
-                srows.append({"score": sc, "outcome": oc, "n_dates": mt.n, "mean_ic": mt.mean,
-                              "t": mt.t, "p": mt.p_two})
-        sdf = pd.DataFrame(srows)
-        sdf.to_csv(out / "exploratory_sector_neutral_ic.csv", index=False)
-        lines += ["", "## Exploratory: sector-neutral IC", "",
-                  sdf.to_string(index=False, float_format=lambda x: f"{x:.3f}")]
+    if not blind:
+        grid = study.ic_grid(panels["primary"], scores, (1, 5, 20), min_names)
+        grid.to_csv(out / "exploratory_ic.csv", index=False)
+        lines += ["", "## Exploratory: rank IC grid (no claims)", "",
+                  grid.to_string(index=False, float_format=lambda x: f"{x:.3f}") if not grid.empty
+                  else "nothing matured yet"]
+        if sectors_path and Path(sectors_path).exists():
+            with open(sectors_path, encoding="utf-8") as f:
+                sectors = {r["ticker"]: r["sector"] for r in csv.DictReader(f)}
+            srows = []
+            for sc in scores:
+                for oc in ("fwd_ret_1", "fwd_ret_5"):
+                    ser = study.sector_neutral_ic(panels["primary"], sc, oc, sectors, min_names)
+                    mt = study.nw_mean_test(ser.to_numpy(), int(oc.rsplit("_", 1)[1]) - 1)
+                    srows.append({"score": sc, "outcome": oc, "n_dates": mt.n, "mean_ic": mt.mean,
+                                  "t": mt.t, "p": mt.p_two})
+            sdf = pd.DataFrame(srows)
+            sdf.to_csv(out / "exploratory_sector_neutral_ic.csv", index=False)
+            lines += ["", "## Exploratory: sector-neutral IC", "",
+                      sdf.to_string(index=False, float_format=lambda x: f"{x:.3f}")]
     st = study.staleness(snap, scores)
     st.to_csv(out / "staleness.csv", index=False)
     summ = st.groupby("score")[["share_tied", "share_unchanged", "rank_autocorr"]].mean()
@@ -124,7 +254,7 @@ def evaluate_to_folder(log_dir: Path, prices: Path, plan_path: Path, out: Path, 
               st[st["largest_tie"] > 2][["date", "score", "largest_tie", "tie_value"]]
               .to_string(index=False) if (st["largest_tie"] > 2).any() else "none above 2"]
     qs = []
-    pairs = list(dict.fromkeys((h["score"], f"{h['outcome']}_{h['horizon']}")
+    pairs = [] if blind else list(dict.fromkeys((h["score"], f"{h['outcome']}_{h['horizon']}")
                                for h in plan["primary"] + plan.get("secondary", [])))
     for sc, oc in pairs:
         if sc in panels["primary"] and oc in panels["primary"]:
@@ -137,23 +267,57 @@ def evaluate_to_folder(log_dir: Path, prices: Path, plan_path: Path, out: Path, 
         except ImportError:
             echo("matplotlib is not installed; skipping plots")
         else:
-            plots.hypothesis_forest(res, out / "hypotheses.png")
-            ics = {h["id"]: study.daily_ic(panels["primary"], h["score"],
-                                           f"{h['outcome']}_{h['horizon']}", min_names)
-                   for h in plan["primary"] if h["kind"] == "ic"}
+            if not blind:
+                plots.hypothesis_forest(res, out / "hypotheses.png")
+            ics = {} if blind else {
+                h["id"]: study.daily_ic(panels["primary"], h["score"],
+                                        f"{h['outcome']}_{h['horizon']}", min_names)
+                for h in plan["primary"] if h["kind"] == "ic"}
             if ics:
                 plots.cumulative_ic(ics, out / "cumulative_ic.png", "Running mean IC (primary IC hypotheses)")
             if qs:
                 plots.quintile_panels(qs, out / "quintiles.png")
             plots.staleness_panels(st, out / "staleness.png")
-            lines += ["", "Figures: hypotheses.png, cumulative_ic.png, quintiles.png, staleness.png"]
+            lines += ["", "Figures: " + ("staleness.png" if blind else
+                                     "hypotheses.png, cumulative_ic.png, quintiles.png, staleness.png")]
+    prov = provenance(plan_path, records, prices, list(to_col.values()), sectors_path=sectors_path)
+    prov["mode"] = mode
+    prov["cutoff (as-of and logged on or before)"] = str(cutoff) if cutoff else "none"
+    prov["ledger records after the cutoff (not used)"] = len(all_records) - len(records)
+    if command:
+        prov["command"] = command
     lines += ["", "## Provenance", ""]
-    lines += [f"- {k}: {v}" for k, v in provenance(plan_path, records, prices,
-                                                   list(to_col.values())).items()]
+    lines += [f"- {k}: {v}" for k, v in prov.items()]
+    if official:
+        inputs = out / "inputs"
+        (inputs / "prices").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(plan_path, inputs / Path(plan_path).name)
+        if sectors_path and Path(sectors_path).exists():
+            shutil.copy2(sectors_path, inputs / Path(sectors_path).name)
+        for c in sorted(to_col.values()):
+            f = Path(prices) / f"{c}.csv"
+            if f.exists():
+                shutil.copy2(f, inputs / "prices" / f.name)
+        lines += ["- inputs: plan, sector file and the price files used are copied to inputs/"]
+    (out / "manifest.json").write_text(json.dumps(prov, indent=2, default=str) + "\n",
+                                       encoding="utf-8")
     text = "\n".join(lines) + "\n"
     (out / "report.md").write_text(text, encoding="utf-8")
     echo(text)
     return ok, res
+
+
+def _maturity_table(plan: dict, panels: dict[str, pd.DataFrame], min_names: int) -> pd.DataFrame:
+    """Per hypothesis, only how many dates have matured: what a blind check may see."""
+    rows = []
+    for family in ("primary", "secondary"):
+        for h in plan.get(family, []):
+            n = len(study._series_for(h, panels, min_names))
+            rows.append({"family": family, "id": h["id"], "score": h["score"],
+                         "outcome": f"{h['outcome']}_{h['horizon']}",
+                         "entry": h.get("entry", plan["entry"]["primary"]), "n_dates": n,
+                         "n_eff": n / int(h["horizon"])})
+    return pd.DataFrame(rows)
 
 
 def price_coverage(closes: pd.DataFrame, columns: list[str]) -> str:
@@ -178,7 +342,8 @@ def _sha256_file(path: Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def provenance(plan_path: Path, records: list[dict], prices: Path, price_columns: list[str]) -> dict:
+def provenance(plan_path: Path, records: list[dict], prices: Path, price_columns: list[str],
+               sectors_path: Path | None = None) -> dict:
     """What the report was computed from, so that it can be reproduced: plan file hash, ledger
     head, a hash over the price files used, code and library versions, and the time."""
     digest = hashlib.sha256()
@@ -198,6 +363,8 @@ def provenance(plan_path: Path, records: list[dict], prices: Path, price_columns
         "plan file sha256": _sha256_file(plan_path),
         "ledger head": f"{records[-1]['hash']} ({len(records)} records)" if records else "empty",
         "price files sha256": f"{digest.hexdigest()} ({len(price_columns)} names)",
+        "sector file sha256": (_sha256_file(sectors_path)
+                               if sectors_path and Path(sectors_path).exists() else "none"),
         "code": f"{commit}; python {platform.python_version()}, numpy {numpy.__version__}, "
                 f"pandas {pd.__version__}, scipy {scipy.__version__}",
         "computed at (UTC)": datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S"),
