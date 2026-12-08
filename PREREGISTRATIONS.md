@@ -17,3 +17,7 @@ A plan is never edited. A change is a new, dated plan that states what changed a
 | 2026-12-08c (amends 2026-12-06b) | `2026-12-08c_prereg.json` | `37aeae996ed5e43361b260609db504456511eb228cca8b1670849f57166d5dce` |
 | 2026-12-08-bist100 (separate universe and ledger) | `2026-12-08-bist100_prereg.md` | `6ffe9402a77d549d6bd2bd66338bf6acc7e0d262457b0d2fae8bd030a52f87e0` |
 | 2026-12-08-bist100 (separate universe and ledger) | `2026-12-08-bist100_prereg.json` | `dff445906a2f6b88983f44594a22372d695bd289ab773b3b6358ba8380b83fdc` |
+| 2026-12-08d (amends 2026-12-08c) | `2026-12-08d_prereg.md` | `e56d77d24fb5993ab6f134b1419a215b73802af5a6a4281bb3931c0fef980fd8` |
+| 2026-12-08d (amends 2026-12-08c) | `2026-12-08d_prereg.json` | `648b681e9ea5dd0f50fe454dc7adc6efd7282a0482fbe24d1249d0322a3cbc7c` |
+| 2026-12-08-bist100b (amends 2026-12-08-bist100) | `2026-12-08-bist100b_prereg.md` | `f369373661453633eb2a9d7a2972449ef55263d7880b3e51958dea99148058c1` |
+| 2026-12-08-bist100b (amends 2026-12-08-bist100) | `2026-12-08-bist100b_prereg.json` | `752c196c4c5cd246f60c844a48a1997c9329245135b5f87910d4831f45c0746a` |

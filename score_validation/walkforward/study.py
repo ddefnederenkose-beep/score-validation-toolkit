@@ -104,6 +104,10 @@ def attach_outcomes(
     past_vol: int = 60,
     mom: tuple[int, int] = (252, 21),
     ret_short: int = 20,
+    highs: pd.DataFrame | None = None,
+    lows: pd.DataFrame | None = None,
+    past_pvol: int = 20,
+    atr: int = 14,
 ) -> pd.DataFrame:
     """Add entry date, forward returns/volatility/drawdown and price baselines to each row.
 
@@ -111,6 +115,13 @@ def attach_outcomes(
     close of the as-of day itself (a row is dropped if that day did not trade); with
     ``next_close`` it is the first close after it. Baselines use prices up to and including the
     entry day only. Forward values are NaN until the horizon has fully traded.
+
+    With ``highs`` and ``lows`` (same layout, adjusted by the same factor as the closes) it also
+    adds range-based measures. A day's Parkinson variance is ln(high/low)^2 / (4 ln 2);
+    ``fwd_pvol_<h>`` is the square root of its mean over the h days after entry, ``past_pvol``
+    the same over the ``past_pvol`` days ending on the entry day, and ``atr_pct`` the mean true
+    range of the last ``atr`` days divided by the entry close. Days with a missing or
+    non-positive high/low make the value NaN.
     """
     if entry not in {"same_close", "next_close"}:
         raise ValueError("entry must be 'same_close' or 'next_close'")
@@ -165,6 +176,35 @@ def attach_outcomes(
             if p - ret_short >= 0:
                 rs[i] = vals[p] / vals[p - ret_short] - 1
         g["past_vol"], g["mom"], g["ret_short"] = pv, mm, rs
+        if highs is not None and lows is not None and col in highs and col in lows:
+            hi = highs[col].reindex(idx).to_numpy(float)
+            lo = lows[col].reindex(idx).to_numpy(float)
+            okr = np.isfinite(hi) & np.isfinite(lo) & (hi > 0) & (lo > 0) & (hi >= lo)
+            pk = np.where(okr, np.log(np.where(okr, hi, 1) / np.where(okr, lo, 1)) ** 2
+                          / (4 * math.log(2)), np.nan)
+            prev = np.concatenate([[np.nan], vals[:-1]])
+            tr = np.where(okr, np.nanmax(np.vstack([hi - lo, np.abs(hi - prev),
+                                                    np.abs(lo - prev)]), axis=0), np.nan)
+            for h in horizons:
+                fp = np.full(len(pos), np.nan)
+                for i, p in enumerate(pos):
+                    if p + h < n:
+                        w = pk[p + 1:p + h + 1]
+                        if np.all(np.isfinite(w)):
+                            fp[i] = float(np.sqrt(w.mean()))
+                g[f"fwd_pvol_{h}"] = fp
+            pp = np.full(len(pos), np.nan)
+            at = np.full(len(pos), np.nan)
+            for i, p in enumerate(pos):
+                if p - past_pvol + 1 >= 0:
+                    w = pk[p - past_pvol + 1:p + 1]
+                    if np.all(np.isfinite(w)):
+                        pp[i] = float(np.sqrt(w.mean()))
+                if p - atr + 1 >= 1:
+                    w = tr[p - atr + 1:p + 1]
+                    if np.all(np.isfinite(w)) and vals[p] > 0:
+                        at[i] = float(w.mean() / vals[p])
+            g["past_pvol"], g["atr_pct"] = pp, at
         out.append(g)
     if not out:
         return pd.DataFrame()

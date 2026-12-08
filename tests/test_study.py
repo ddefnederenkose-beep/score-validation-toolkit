@@ -314,3 +314,48 @@ def test_plan_can_ask_for_permutation_inference_and_abs_return_outcome():
     res = evaluate_plan(plan, {"primary": panel}).set_index("id")
     assert res.loc["H3", "inference"] == "ticker_permutation" and res.loc["H3", "p"] <= 0.05
     assert res.loc["A", "n_dates"] == 30 and 0 < res.loc["A", "p"] <= 1
+
+
+# --- range-based (Parkinson / ATR) measures ---------------------------------------------------
+def test_range_measures_match_hand_computation():
+    idx = pd.bdate_range("2026-01-01", periods=60)
+    close = pd.DataFrame({"A": 100.0 + np.arange(60)}, index=idx)
+    spread = 0.02 + 0.001 * np.arange(60)                      # high/low = exp(spread)
+    high = close * np.exp(spread[:, None] / 2)
+    low = close * np.exp(-spread[:, None] / 2)
+    snap = pd.DataFrame({"date": [idx[40]], "ticker": ["A"]})
+    out = attach_outcomes(snap, close, horizons=(1, 5), highs=high, lows=low, past_pvol=20, atr=14)
+    pk = spread ** 2 / (4 * math.log(2))
+    assert out["fwd_pvol_5"].iloc[0] == pytest.approx(math.sqrt(pk[41:46].mean()))
+    assert out["fwd_pvol_1"].iloc[0] == pytest.approx(math.sqrt(pk[41]))
+    assert out["past_pvol"].iloc[0] == pytest.approx(math.sqrt(pk[21:41].mean()))
+    h, lo, c = high["A"].to_numpy(), low["A"].to_numpy(), close["A"].to_numpy()
+    tr = [max(h[i] - lo[i], abs(h[i] - c[i - 1]), abs(lo[i] - c[i - 1])) for i in range(27, 41)]
+    assert out["atr_pct"].iloc[0] == pytest.approx(np.mean(tr) / c[40])
+    # no highs/lows given: columns are simply absent; a bad bar makes the value missing
+    assert "fwd_pvol_5" not in attach_outcomes(snap, close, horizons=(5,)).columns
+    bad = low.copy()
+    bad.iloc[43, 0] = 0.0
+    assert math.isnan(attach_outcomes(snap, close, horizons=(5,), highs=high, lows=bad)["fwd_pvol_5"].iloc[0])
+
+
+def test_plan_with_parkinson_outcome_is_evaluated_end_to_end():
+    from score_validation.walkforward.pipeline import plan_uses_ranges
+
+    px, recs = synthetic(n_scored=30)
+    rng = np.random.default_rng(0)
+    rng_spread = np.abs(np.log(px).diff().fillna(0.01)) + rng.uniform(0.005, 0.02, px.shape)
+    highs, lows = px * np.exp(rng_spread / 2), px * np.exp(-rng_spread / 2)
+    plan = {**PLAN, "permutations": 49, "seed": 1,
+            "sample": {**PLAN["sample"], "first_asof": "2025-01-01"},
+            "primary": [{"id": "P", "kind": "incremental", "score": "risk", "outcome": "fwd_pvol",
+                         "horizon": 5, "control": "past_pvol", "model": "loglin",
+                         "inference": "ticker_permutation", "expected_sign": -1}],
+            "secondary": [{"id": "Q", "kind": "incremental", "score": "risk", "outcome": "fwd_pvol",
+                           "horizon": 5, "control": "atr_pct", "model": "loglin",
+                           "inference": "ticker_permutation", "expected_sign": -1}]}
+    assert plan_uses_ranges(plan) and not plan_uses_ranges(PLAN)
+    panel = attach_outcomes(snapshot_panel(recs, plan), px, horizons=(1, 5), highs=highs, lows=lows)
+    res = evaluate_plan(plan, {"primary": panel}).set_index("id")
+    assert res.loc["P", "n_dates"] == 30 and res.loc["Q", "n_dates"] == 30
+    assert 0 < res.loc["P", "p"] <= 1 and 0 < res.loc["Q", "p"] <= 1

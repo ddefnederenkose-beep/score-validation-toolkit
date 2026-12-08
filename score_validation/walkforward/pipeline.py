@@ -34,6 +34,13 @@ from score_validation.walkforward.collector import Collector, InboxSource
 from score_validation.walkforward.sources import CommandSource, HttpJsonSource
 
 
+def plan_uses_ranges(plan: dict) -> bool:
+    """True if any hypothesis uses a range-based outcome or control (needs highs and lows)."""
+    names = {"fwd_pvol", "past_pvol", "atr_pct"}
+    hs = plan.get("primary", []) + plan.get("secondary", [])
+    return any(h.get("outcome") in names or h.get("control") in names for h in hs)
+
+
 def evaluate_to_folder(log_dir: Path, prices: Path, plan_path: Path, out: Path, *,
                        suffix: str = "", sectors_path: Path | None = None, plots: bool = False,
                        echo=print) -> tuple[bool, pd.DataFrame]:
@@ -64,7 +71,11 @@ def evaluate_to_folder(log_dir: Path, prices: Path, plan_path: Path, out: Path, 
     lines.append(f"- last price bar: {last_bar}")
     b = plan.get("baselines", {})
     kw = {"horizons": (1, 5, 20), "ticker_to_price": to_col, "past_vol": b.get("past_vol", 60),
-          "mom": tuple(b.get("mom", (252, 21))), "ret_short": b.get("ret_short", 20)}
+          "mom": tuple(b.get("mom", (252, 21))), "ret_short": b.get("ret_short", 20),
+          "past_pvol": b.get("past_pvol", 20), "atr": b.get("atr", 14)}
+    if plan_uses_ranges(plan):
+        kw["highs"] = load_field(list(to_col.values()), "high", prices)
+        kw["lows"] = load_field(list(to_col.values()), "low", prices)
     panels = {"primary": study.attach_outcomes(snap, closes, entry=plan["entry"]["primary"], **kw)}
     rob = plan["entry"].get("robustness")
     if rob:
