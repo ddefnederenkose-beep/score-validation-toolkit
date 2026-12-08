@@ -46,8 +46,23 @@ def plan_uses_ranges(plan: dict) -> bool:
     return any(h.get("outcome") in names or h.get("control") in names for h in hs)
 
 
-class OfficialReadRefused(RuntimeError):
+class ReadRefused(RuntimeError):
+    """A report was asked for but a precondition failed; nothing was written."""
+
+
+class OfficialReadRefused(ReadRefused):
     """An official read was asked for but a precondition failed; nothing was written."""
+
+
+# Files that carry estimates or results; a blind report refuses a folder that holds any.
+_RESULT_FILES = ("hypotheses.png", "cumulative_ic.png", "quintiles.png")
+_RESULT_PREFIXES = ("exploratory_", "quintiles_")
+
+
+def _safe_name(ticker: str) -> bool:
+    """A price column that is a plain file name (no folder parts), so it stays in ``prices``."""
+    return bool(ticker) and Path(ticker).name == ticker and not ticker.startswith(".") \
+        and "\\" not in ticker
 
 
 def _logged_day(rec: dict, tz: str):
@@ -76,6 +91,7 @@ def price_sanity(closes: pd.DataFrame, highs: pd.DataFrame | None,
             hi = highs[c].reindex(px.index)
             lo = lows[c].reindex(px.index)
             ok = np.isfinite(hi) & np.isfinite(lo)
+            flag |= np.isinf(hi) | np.isinf(lo)
             flag |= ok & ((hi <= 0) | (lo <= 0) | (hi < lo)
                           | (px > hi * (1 + 1e-4)) | (px < lo * (1 - 1e-4)))
         if int(flag.sum()):
@@ -117,10 +133,14 @@ def evaluate_to_folder(log_dir: Path, prices: Path, plan_path: Path, out: Path, 
     ``official``: a formal read. Refused (``OfficialReadRefused``, nothing written) unless a
     cutoff is given, ``out`` is new or empty, the ledger chain is intact, the records up to the
     cutoff are a prefix of the ledger, and the plan file's SHA-256 appears in ``registry``
-    (``PREREGISTRATIONS.md``). The plan, the sector file and every price file used are copied
-    to ``out/inputs/`` so that the read can be reproduced after the provider revises prices.
+    (``PREREGISTRATIONS.md``). The plan, the sector file and every price file are copied to
+    ``out/inputs/`` first and the read is computed from those copies, so the archive holds
+    exactly the bytes that were used and the read can be reproduced after prices are revised.
+    A blind report is refused if ``out`` already holds result files from an unblinded run.
     """
-    plan = study.load_plan(plan_path)
+    plan_bytes = Path(plan_path).read_bytes()
+    plan_sha = hashlib.sha256(plan_bytes).hexdigest()
+    plan = study.parse_plan(plan_bytes.decode("utf-8"), plan_path)
     tz = plan.get("timezone", "UTC")
     all_records = Collector(log_dir).log.records()
     ok, chain = Collector(log_dir).log.verify()
@@ -139,14 +159,29 @@ def evaluate_to_folder(log_dir: Path, prices: Path, plan_path: Path, out: Path, 
             problems.append("records up to the cutoff are not a prefix of the ledger")
         if registry is None or not Path(registry).exists():
             problems.append("an official read needs --registry PREREGISTRATIONS.md")
-        elif _sha256_file(plan_path) not in Path(registry).read_text(encoding="utf-8"):
-            problems.append(f"plan SHA-256 {_sha256_file(plan_path)} is not in {registry}")
+        elif plan_sha not in Path(registry).read_text(encoding="utf-8"):
+            problems.append(f"plan SHA-256 {plan_sha} is not in {registry}")
         if problems:
             raise OfficialReadRefused("; ".join(problems))
+    if blind and out.exists():
+        stale = sorted(f.name for f in out.iterdir()
+                       if f.name in _RESULT_FILES or f.name.startswith(_RESULT_PREFIXES))
+        if stale:
+            raise ReadRefused(f"{out} holds result files from an unblinded run "
+                              f"({', '.join(stale)}); write the blind report to a new folder")
     snap = study.snapshot_panel(records, plan)
     if cutoff is not None and not snap.empty:
         snap = snap[snap["date"] <= pd.Timestamp(cutoff)].reset_index(drop=True)
     out.mkdir(parents=True, exist_ok=True)
+    inputs = out / "inputs"
+    if official:
+        # Archive first and compute from the archive: the read and its inputs are the same bytes.
+        (inputs / "prices").mkdir(parents=True, exist_ok=True)
+        plan_path = inputs / Path(plan_path).name
+        plan_path.write_bytes(plan_bytes)
+        if sectors_path and Path(sectors_path).exists():
+            shutil.copy2(sectors_path, inputs / Path(sectors_path).name)
+            sectors_path = inputs / Path(sectors_path).name
     scores = [c for c in snap.columns if c not in ("date", "ticker")]
     min_names = plan["sample"].get("min_names", 20)
     per_date = snap.groupby("date").size() if not snap.empty else pd.Series(dtype=int)
@@ -161,13 +196,41 @@ def evaluate_to_folder(log_dir: Path, prices: Path, plan_path: Path, out: Path, 
               (f"- names per date: {per_date.min() if len(per_date) else 0}"
                f"-{per_date.max() if len(per_date) else 0}; dates with at least {min_names} "
                f"names (min_names): {int((per_date >= min_names).sum())} of {len(per_date)}")]
+
+    def finish(price_columns: list[str], res: pd.DataFrame) -> tuple[bool, pd.DataFrame]:
+        prov = provenance(plan_path, records, prices, price_columns, sectors_path=sectors_path)
+        prov["mode"] = mode
+        prov["cutoff (as-of and logged on or before)"] = str(cutoff) if cutoff else "none"
+        prov["ledger records after the cutoff (not used)"] = len(all_records) - len(records)
+        if command:
+            prov["command"] = command
+        lines.extend(["", "## Provenance", ""])
+        lines.extend(f"- {k}: {v}" for k, v in prov.items())
+        if official:
+            lines.append("- inputs: the plan, sector file and price files were copied to inputs/ "
+                         "before the read, and the read was computed from those copies")
+        (out / "manifest.json").write_text(json.dumps(prov, indent=2, default=str) + "\n",
+                                           encoding="utf-8")
+        text = "\n".join(lines) + "\n"
+        (out / "report.md").write_text(text, encoding="utf-8")
+        echo(text)
+        return ok, res
+
     if snap.empty:
         lines.append("\nNo snapshot passes the plan's sample rules yet.")
-        (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-        echo("\n".join(lines))
-        return ok, pd.DataFrame()
+        return finish([], pd.DataFrame())
     tickers = sorted(snap["ticker"].unique())
-    to_col = {t: t + suffix for t in tickers}
+    to_col = {t: t + suffix for t in tickers if _safe_name(t + suffix)}
+    if len(to_col) < len(tickers):
+        lines.append("- skipped tickers that are not plain file names: "
+                     + ", ".join(t for t in tickers if t not in to_col))
+        snap = snap[snap["ticker"].isin(list(to_col))].reset_index(drop=True)
+    if official:
+        for c in sorted(to_col.values()):
+            f = Path(prices) / f"{c}.csv"
+            if f.exists():
+                shutil.copy2(f, inputs / "prices" / f.name)
+        prices = inputs / "prices"
     closes = load_field(list(to_col.values()), "close", prices)
     highs = lows = None
     if plan_uses_ranges(plan):
@@ -175,9 +238,8 @@ def evaluate_to_folder(log_dir: Path, prices: Path, plan_path: Path, out: Path, 
         lows = load_field(list(to_col.values()), "low", prices)
     if cutoff is not None:
         lim = pd.Timestamp(cutoff)
-        closes = closes[closes.index <= lim]
-        highs = highs[highs.index <= lim] if highs is not None else None
-        lows = lows[lows.index <= lim] if lows is not None else None
+        cut = lambda df: df if df is None or df.empty else df[df.index <= lim]
+        closes, highs, lows = cut(closes), cut(highs), cut(lows)
     last_bar = closes.index.max().date() if not closes.empty else None
     lines.append(f"- last price bar: {last_bar}" + (f" (cutoff {cutoff})" if cutoff else ""))
     lines.append("- " + price_coverage(closes, list(to_col.values())))
@@ -280,31 +342,7 @@ def evaluate_to_folder(log_dir: Path, prices: Path, plan_path: Path, out: Path, 
             plots.staleness_panels(st, out / "staleness.png")
             lines += ["", "Figures: " + ("staleness.png" if blind else
                                      "hypotheses.png, cumulative_ic.png, quintiles.png, staleness.png")]
-    prov = provenance(plan_path, records, prices, list(to_col.values()), sectors_path=sectors_path)
-    prov["mode"] = mode
-    prov["cutoff (as-of and logged on or before)"] = str(cutoff) if cutoff else "none"
-    prov["ledger records after the cutoff (not used)"] = len(all_records) - len(records)
-    if command:
-        prov["command"] = command
-    lines += ["", "## Provenance", ""]
-    lines += [f"- {k}: {v}" for k, v in prov.items()]
-    if official:
-        inputs = out / "inputs"
-        (inputs / "prices").mkdir(parents=True, exist_ok=True)
-        shutil.copy2(plan_path, inputs / Path(plan_path).name)
-        if sectors_path and Path(sectors_path).exists():
-            shutil.copy2(sectors_path, inputs / Path(sectors_path).name)
-        for c in sorted(to_col.values()):
-            f = Path(prices) / f"{c}.csv"
-            if f.exists():
-                shutil.copy2(f, inputs / "prices" / f.name)
-        lines += ["- inputs: plan, sector file and the price files used are copied to inputs/"]
-    (out / "manifest.json").write_text(json.dumps(prov, indent=2, default=str) + "\n",
-                                       encoding="utf-8")
-    text = "\n".join(lines) + "\n"
-    (out / "report.md").write_text(text, encoding="utf-8")
-    echo(text)
-    return ok, res
+    return finish(list(to_col.values()), res)
 
 
 def _maturity_table(plan: dict, panels: dict[str, pd.DataFrame], min_names: int) -> pd.DataFrame:

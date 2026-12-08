@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime
 import numpy as np
 import pandas as pd
 import pytest
+from test_study import PLAN, synthetic
 
 from score_validation.data.bars import DailyBar
 from score_validation.data.store import write_bars
@@ -16,8 +17,6 @@ from score_validation.walkforward.cli import main
 from score_validation.walkforward.pipeline import calendar_gaps, cut_records, price_sanity
 from score_validation.walkforward.records import rows_from_dicts
 from score_validation.walkforward.study import evaluate_plan, holm, lag1_autocorr
-
-from test_study import PLAN, synthetic
 
 
 class _ListSource:
@@ -183,3 +182,55 @@ def test_lag1_autocorr():
     x = np.cumsum(np.random.default_rng(1).normal(size=200))
     assert lag1_autocorr(x) > 0.8
     assert math.isnan(lag1_autocorr([1, 2]))
+
+
+def test_official_read_is_computed_from_the_archived_copies(tmp_path):
+    base, registry, _ = _setup(tmp_path)
+    out = tmp_path / "official"
+    assert main(base + ["--out", str(out), "--official", "--cutoff", "2027-01-01",
+                        "--registry", str(registry)]) == 0
+    man = json.loads((out / "manifest.json").read_text())
+    digest = hashlib.sha256()
+    for f in sorted((out / "inputs" / "prices").glob("*.csv")):
+        digest.update(f"{f.stem}:{hashlib.sha256(f.read_bytes()).hexdigest()}\n".encode())
+    assert man["price files sha256"].startswith(digest.hexdigest())
+    assert man["plan file sha256"] == hashlib.sha256(
+        (out / "inputs" / "plan.json").read_bytes()).hexdigest()
+
+
+def test_empty_official_read_still_writes_manifest_and_plan(tmp_path):
+    base, registry, _ = _setup(tmp_path)
+    out = tmp_path / "official"
+    # Every record was logged on 2027-01-01: a cutoff the day before leaves an empty sample.
+    assert main(base + ["--out", str(out), "--official", "--cutoff", "2026-12-31",
+                        "--registry", str(registry)]) == 0
+    assert "No snapshot passes" in (out / "report.md").read_text()
+    assert json.loads((out / "manifest.json").read_text())["mode"] == "official read"
+    assert (out / "inputs" / "plan.json").exists()
+
+
+def test_blind_report_refuses_a_folder_with_unblinded_results(tmp_path):
+    base, _, _ = _setup(tmp_path)
+    out = tmp_path / "reused"
+    assert main(base + ["--out", str(out)]) == 0
+    assert list(out.glob("exploratory_*.csv"))
+    before = (out / "report.md").read_text()
+    assert main(base + ["--out", str(out), "--blind"]) == 4
+    assert (out / "report.md").read_text() == before
+
+
+def test_cutoff_with_no_price_files_still_writes_the_report(tmp_path):
+    base, _, _ = _setup(tmp_path)
+    for f in (tmp_path / "prices").glob("*.csv"):
+        f.unlink()
+    out = tmp_path / "noprices"
+    main(base + ["--out", str(out), "--cutoff", "2027-01-01", "--blind"])
+    assert "price coverage: 0/" in (out / "report.md").read_text()
+
+
+def test_infinite_high_or_low_is_a_bad_bar():
+    idx = pd.to_datetime(["2026-10-27", "2026-10-28"])
+    closes = pd.DataFrame({"A": [100.0, 101.0]}, index=idx)
+    highs = pd.DataFrame({"A": [np.inf, 102.0]}, index=idx)
+    lows = pd.DataFrame({"A": [99.0, -np.inf]}, index=idx)
+    assert price_sanity(closes, highs, lows).startswith("price sanity: 2 bad bars in 1 names")

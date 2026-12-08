@@ -37,7 +37,12 @@ SMOKE_N_EFF = 10
 
 # --- plan and sample ---------------------------------------------------------------------------
 def load_plan(path: str | Path) -> dict:
-    plan = json.loads(Path(path).read_text(encoding="utf-8"))
+    return parse_plan(Path(path).read_text(encoding="utf-8"), path)
+
+
+def parse_plan(text: str, path: str | Path = "<plan>") -> dict:
+    """A plan from its JSON text (so a caller can hash and parse the same bytes)."""
+    plan = json.loads(text)
     for key in ("sample", "entry", "primary"):
         if key not in plan:
             raise ValueError(f"plan {path} has no '{key}' section")

@@ -76,11 +76,12 @@ def cmd_evaluate(a) -> int:
     """Evaluate the ledger against a locked plan and write a report folder.
 
     Exit codes: 0 ok; 1 the ledger chain is broken (the report says so in its first lines);
-    4 an official read was refused and nothing was written."""
+    4 an official read (or a blind report into a folder holding results) was refused
+    and nothing was written."""
     import shlex
     from datetime import date
 
-    from score_validation.walkforward.pipeline import OfficialReadRefused
+    from score_validation.walkforward.pipeline import OfficialReadRefused, ReadRefused
 
     _, log_dir, prices = _paths(a)
     try:
@@ -92,6 +93,9 @@ def cmd_evaluate(a) -> int:
             command=shlex.join(["python", "-m", "score_validation.walkforward", *a.argv]))
     except OfficialReadRefused as exc:
         print(f"OFFICIAL READ REFUSED: {exc}")
+        return 4
+    except ReadRefused as exc:
+        print(f"REPORT REFUSED: {exc}")
         return 4
     return 0 if ok else 1
 
