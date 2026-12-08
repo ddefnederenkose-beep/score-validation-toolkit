@@ -219,6 +219,16 @@ def test_blind_report_refuses_a_folder_with_unblinded_results(tmp_path):
     assert (out / "report.md").read_text() == before
 
 
+def test_blind_report_refuses_a_folder_with_a_stale_hypotheses_file(tmp_path):
+    base, _, _ = _setup(tmp_path)
+    out = tmp_path / "stale"
+    out.mkdir()
+    (out / "hypotheses.csv").write_text("id,estimate\nH1,0.5\n")
+    # Empty sample (cutoff before every record) must not leave the old estimates beside it.
+    assert main(base + ["--out", str(out), "--cutoff", "2026-12-31", "--blind"]) == 4
+    assert not (out / "report.md").exists()
+
+
 def test_cutoff_with_no_price_files_still_writes_the_report(tmp_path):
     base, _, _ = _setup(tmp_path)
     for f in (tmp_path / "prices").glob("*.csv"):

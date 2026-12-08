@@ -54,11 +54,6 @@ class OfficialReadRefused(ReadRefused):
     """An official read was asked for but a precondition failed; nothing was written."""
 
 
-# Files that carry estimates or results; a blind report refuses a folder that holds any.
-_RESULT_FILES = ("hypotheses.png", "cumulative_ic.png", "quintiles.png")
-_RESULT_PREFIXES = ("exploratory_", "quintiles_")
-
-
 def _safe_name(ticker: str) -> bool:
     """A price column that is a plain file name (no folder parts), so it stays in ``prices``."""
     return bool(ticker) and Path(ticker).name == ticker and not ticker.startswith(".") \
@@ -136,7 +131,7 @@ def evaluate_to_folder(log_dir: Path, prices: Path, plan_path: Path, out: Path, 
     (``PREREGISTRATIONS.md``). The plan, the sector file and every price file are copied to
     ``out/inputs/`` first and the read is computed from those copies, so the archive holds
     exactly the bytes that were used and the read can be reproduced after prices are revised.
-    A blind report is refused if ``out`` already holds result files from an unblinded run.
+    A blind report is refused unless ``out`` is new or empty.
     """
     plan_bytes = Path(plan_path).read_bytes()
     plan_sha = hashlib.sha256(plan_bytes).hexdigest()
@@ -163,12 +158,10 @@ def evaluate_to_folder(log_dir: Path, prices: Path, plan_path: Path, out: Path, 
             problems.append(f"plan SHA-256 {plan_sha} is not in {registry}")
         if problems:
             raise OfficialReadRefused("; ".join(problems))
-    if blind and out.exists():
-        stale = sorted(f.name for f in out.iterdir()
-                       if f.name in _RESULT_FILES or f.name.startswith(_RESULT_PREFIXES))
-        if stale:
-            raise ReadRefused(f"{out} holds result files from an unblinded run "
-                              f"({', '.join(stale)}); write the blind report to a new folder")
+    if blind and out.exists() and any(out.iterdir()):
+        # Any earlier file (hypotheses.csv, exploratory tables, figures) may carry results.
+        raise ReadRefused(f"{out} already holds files; a blind report is written to a new "
+                          "or empty folder so that no earlier result sits beside it")
     snap = study.snapshot_panel(records, plan)
     if cutoff is not None and not snap.empty:
         snap = snap[snap["date"] <= pd.Timestamp(cutoff)].reset_index(drop=True)
