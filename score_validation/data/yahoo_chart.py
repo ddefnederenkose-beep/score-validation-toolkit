@@ -19,7 +19,8 @@ Each run downloads the full range again instead of appending, because an adjuste
 rescaled whenever a dividend or split happens. A download that is shorter than the file already
 on disk, or that ends earlier, is refused and logged rather than written.
 
-Symbols: every ticker in data/inbox/*.csv (column ``ticker``) plus ``--suffix``, and ``--extra``.
+Symbols: every ticker in data/inbox*/*.csv and data/meta/universe*.csv (column ``ticker``) plus
+``--suffix``, and ``--extra``.
 """
 
 from __future__ import annotations
@@ -227,6 +228,7 @@ def write_meta(prices: Path, updates: dict) -> None:
 
 
 def inbox_tickers(inbox: Path) -> list[str]:
+    """Tickers in every CSV of one folder (column ``ticker``)."""
     found = set()
     for f in sorted(inbox.glob("*.csv")):
         with f.open(encoding="utf-8") as fh:
@@ -235,6 +237,26 @@ def inbox_tickers(inbox: Path) -> list[str]:
                 if t:
                     found.add(t)
     return sorted(found)
+
+
+def project_tickers(data: Path) -> list[str]:
+    """Tickers to keep prices for: every ``data/inbox*/`` folder (one per logged universe) and
+    every ``data/meta/universe*.csv`` (column ``ticker``), so a universe gets its price history
+    before its first scores are logged."""
+    found: set[str] = set()
+    for d in sorted(data.glob("inbox*")):
+        if d.is_dir():
+            found.update(inbox_tickers(d))
+    meta = data / "meta"
+    if meta.is_dir():
+        for f in sorted(meta.glob("universe*.csv")):
+            found.update(inbox_tickers_file(f))
+    return sorted(found)
+
+
+def inbox_tickers_file(path: Path) -> set[str]:
+    with path.open(encoding="utf-8") as fh:
+        return {(r.get("ticker") or "").strip() for r in csv.DictReader(fh)} - {""}
 
 
 def update_symbol(sym: str, prices: Path, rng: str, now=None, get=http_get, sleep=time.sleep,
@@ -314,7 +336,7 @@ def main(argv=None) -> int:
     if a.symbols:
         symbols = [s.strip() for s in a.symbols.split(",") if s.strip()]
     else:
-        symbols = [t + a.suffix for t in inbox_tickers(root / "data" / "inbox")]
+        symbols = [t + a.suffix for t in project_tickers(root / "data")]
         symbols += [s.strip() for s in a.extra.split(",") if s.strip() and s.strip() not in symbols]
     if not symbols:
         print("no symbols: data/inbox has no tickers and --extra is empty", file=sys.stderr)

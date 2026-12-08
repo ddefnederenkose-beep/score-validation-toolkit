@@ -90,3 +90,14 @@ def test_fetch_prices(tmp_path):
     st, _, msg = fp.update_symbol("ZZZ.IS", prices, "5y", get=boom, sleep=nosleep)
     assert st == "error"
     # "unreachable ok:", msg)
+
+
+def test_project_tickers_reads_every_inbox_and_universe_file(tmp_path):
+    (tmp_path / "inbox").mkdir()
+    (tmp_path / "inbox_wide").mkdir()
+    (tmp_path / "meta").mkdir()
+    (tmp_path / "inbox" / "a.csv").write_text("date,ticker,s\n2026-12-08,AAA,1\n")
+    (tmp_path / "inbox_wide" / "b.csv").write_text("date,ticker,s\n2026-12-08,BBB,1\n")
+    (tmp_path / "meta" / "universe_x.csv").write_text("ticker\nCCC\nAAA\n")
+    (tmp_path / "meta" / "sectors.csv").write_text("ticker,sector\nZZZ,x\n")
+    assert fp.project_tickers(tmp_path) == ["AAA", "BBB", "CCC"]
