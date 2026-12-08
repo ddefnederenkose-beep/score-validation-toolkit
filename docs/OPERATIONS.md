@@ -93,8 +93,12 @@ Hypothesis kinds:
   `ret_short`, `mom`). Use `model = "loglin"` for volatility outcomes and `"rank_poly3"` for
   returns; the plain `"rank"` model inflates false positives (see the simulation test).
 
-Outcomes: `fwd_ret_<h>`, `fwd_vol_<h>` (h ≥ 3), `fwd_dd_<h>`. Inference: Newey-West t-test of the
-daily series with lag `h - 1`; Holm across the primary family. Rows with fewer than 10 effective
+Outcomes: `fwd_ret_<h>`, `fwd_abs_<h>` (absolute return), `fwd_vol_<h>` (h ≥ 3), `fwd_dd_<h>`.
+Inference: Newey-West t-test of the daily series with lag `h - 1`; Holm across the primary
+family. For any horizon above 1 add `"inference": "ticker_permutation"` to the hypothesis: with
+overlapping outcomes and few dates the t-test rejected no-information scores 13-23% of the time
+at a nominal 5% in simulations on real prices, while the permutation test held the level.
+`sample.tickers` pins the universe. Rows with fewer than 10 effective
 observations are labelled *smoke test*.
 
 ## 6. Schedule

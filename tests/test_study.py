@@ -7,10 +7,12 @@ from scipy import stats as sps
 
 from score_validation.walkforward.study import (
     attach_outcomes,
+    daily_ic,
     daily_incremental,
     evaluate_plan,
     holm,
     nw_mean_test,
+    permutation_test,
     quintile_means,
     sector_neutral_ic,
     snapshot_panel,
@@ -279,3 +281,36 @@ def test_evaluate_command_writes_report(tmp_path):
     assert "Pre-registered hypotheses" in text and "| primary | H1 |" in text
     res = pd.read_csv(out / "hypotheses.csv").set_index("id")
     assert res.loc["H1", "n_dates"] == 30 and res.loc["H1", "estimate"] > 0
+
+
+# --- permutation inference --------------------------------------------------------------------
+def test_permutation_statistic_matches_the_t_test_statistic_and_finds_signal():
+    px, recs = synthetic(n_scored=40)
+    plan = {**PLAN, "sample": {**PLAN["sample"], "first_asof": "2025-01-01"}}
+    panel = attach_outcomes(snapshot_panel(recs, plan), px, horizons=(1, 5))
+    h3 = plan["primary"][2]
+    t_obs, p = permutation_test(panel, h3, 20, 4, n_perm=199, seed=1)
+    ref = nw_mean_test(daily_incremental(panel, "risk", "fwd_vol_5", "past_vol", 20,
+                                         model="loglin").to_numpy(), 4)
+    assert t_obs == pytest.approx(ref.t, rel=1e-9)
+    assert p == pytest.approx(1 / 200)                 # strongest possible with 199 draws
+    h1 = plan["primary"][0]
+    t1, _ = permutation_test(panel, h1, 20, 0, n_perm=19, seed=1)
+    assert t1 == pytest.approx(nw_mean_test(daily_ic(panel, "good", "fwd_ret_1", 20).to_numpy(), 0).t)
+    _, p_noise = permutation_test(panel, {**h3, "score": "noise"}, 20, 4, n_perm=199, seed=1)
+    assert p_noise > 0.05
+
+
+def test_plan_can_ask_for_permutation_inference_and_abs_return_outcome():
+    px, recs = synthetic(n_scored=30)
+    plan = {**PLAN, "permutations": 99, "seed": 3,
+            "sample": {**PLAN["sample"], "first_asof": "2025-01-01"},
+            "primary": [{**PLAN["primary"][2], "inference": "ticker_permutation"}],
+            "secondary": [{"id": "A", "kind": "incremental", "score": "risk", "outcome": "fwd_abs",
+                           "horizon": 1, "control": "past_vol", "model": "rank_poly3",
+                           "inference": "ticker_permutation", "expected_sign": -1}]}
+    panel = attach_outcomes(snapshot_panel(recs, plan), px, horizons=(1, 5))
+    assert (panel["fwd_abs_1"].dropna() >= 0).all()
+    res = evaluate_plan(plan, {"primary": panel}).set_index("id")
+    assert res.loc["H3", "inference"] == "ticker_permutation" and res.loc["H3", "p"] <= 0.05
+    assert res.loc["A", "n_dates"] == 30 and 0 < res.loc["A", "p"] <= 1

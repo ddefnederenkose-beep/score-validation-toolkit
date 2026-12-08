@@ -16,7 +16,9 @@ Statistics:
 * ``incremental`` hypotheses: mean over dates of the score's coefficient in a daily regression
   that controls for a baseline (Fama-MacBeth); see ``daily_incremental`` for the models;
 * inference: t-statistic of the mean with Newey-West standard errors, lag = horizon - 1, and a
-  Student-t p-value with (dates - 1) degrees of freedom.
+  Student-t p-value with (dates - 1) degrees of freedom; or, with ``"inference":
+  "ticker_permutation"`` on a hypothesis, a permutation p-value for that t (use it whenever
+  outcomes overlap, i.e. horizon > 1: the t-test over-rejects there in small samples).
 """
 
 from __future__ import annotations
@@ -72,6 +74,8 @@ def snapshot_panel(records: list[dict], plan: dict) -> pd.DataFrame:
                       .dt.tz_localize(None).dt.normalize())
         lag = (logged_day - df["date"]).dt.days
         keep &= (lag >= 0) & (lag <= int(s.get("max_log_lag_days", 0)))
+    if s.get("tickers"):
+        keep &= df["ticker"].isin(list(s["tickers"]))
     if s.get("first_asof"):
         keep &= df["date"] >= pd.Timestamp(s["first_asof"])
     if s.get("last_asof"):
@@ -147,6 +151,7 @@ def attach_outcomes(
                     if h >= 3:
                         fv[i] = float(np.std(simple[p + 1:p + h + 1], ddof=1))
             g[f"fwd_ret_{h}"] = fr
+            g[f"fwd_abs_{h}"] = np.abs(fr)
             g[f"fwd_vol_{h}"] = fv
             g[f"fwd_dd_{h}"] = dd
         pv = np.full(len(pos), np.nan)
@@ -284,6 +289,77 @@ def sector_neutral_ic(panel: pd.DataFrame, score: str, outcome: str, sectors: di
     return p.groupby("date")[[score, outcome, "sector"]].apply(one).dropna()
 
 
+# --- permutation inference --------------------------------------------------------------------
+def _coef(kind: str, model: str, s: np.ndarray, y: np.ndarray, c: np.ndarray | None) -> float:
+    """One date's statistic from plain arrays; mirrors ``daily_ic`` / ``daily_incremental``."""
+    if len(np.unique(s)) < 2:
+        return np.nan
+    n = len(s)
+    rs = (sps.rankdata(s) - 1) / (n - 1)
+    if kind == "ic":
+        if len(np.unique(y)) < 2:
+            return np.nan
+        return float(np.corrcoef(rs, sps.rankdata(y))[0, 1])
+    if model == "loglin":
+        yy, cols = np.log(y), [np.log(c)]
+    else:
+        yy = (sps.rankdata(y) - 1) / (n - 1)
+        rc = (sps.rankdata(c) - 1) / (n - 1)
+        cols = [rc] if model == "rank" else [rc, rc ** 2, rc ** 3]
+    X = np.column_stack([np.ones(n), *cols, rs])
+    if np.linalg.matrix_rank(X) < X.shape[1]:
+        return np.nan
+    return float(np.linalg.lstsq(X, yy, rcond=None)[0][-1])
+
+
+def permutation_test(panel: pd.DataFrame, h: dict, min_names: int, lag: int,
+                     n_perm: int = 2000, seed: int = 0) -> tuple[float, float]:
+    """(observed Newey-West t, permutation p-value) for one hypothesis.
+
+    The ticker labels of the score are permuted, with the same permutation on every date, and
+    the Newey-West t of the daily series is recomputed. This keeps each score series' own
+    persistence and the overlap of the outcomes, and only breaks the link between which name
+    has which score. In simulations on real prices the plain Newey-West t-test with overlapping
+    5-day outcomes rejected a no-information score 13-23% of the time at a nominal 5%; this
+    test stayed at or below 5%. Two-sided: p = (1 + #{|t_perm| >= |t_obs|}) / (n_perm + 1).
+    """
+    outcome = f"{h['outcome']}_{h['horizon']}"
+    kind, model, control = h["kind"], h.get("model", "rank"), h.get("control")
+    cols = [h["score"], outcome] + ([control] if kind == "incremental" else [])
+    if panel.empty or any(c not in panel for c in cols):
+        return np.nan, np.nan
+    wide = {c: panel.pivot(index="date", columns="ticker", values=c) for c in cols}
+    S = wide[h["score"]].to_numpy(float)
+    Y = wide[outcome].to_numpy(float)
+    C = wide[control].to_numpy(float) if kind == "incremental" else None
+    base = np.isfinite(Y)
+    if C is not None:
+        base &= np.isfinite(C)
+        if model == "loglin":
+            base &= (Y > 0) & (C > 0)
+
+    def tstat(Sm: np.ndarray) -> float:
+        vals = []
+        for t in range(Sm.shape[0]):
+            m = base[t] & np.isfinite(Sm[t])
+            if m.sum() < min_names:
+                continue
+            v = _coef(kind, model, Sm[t, m], Y[t, m], C[t, m] if C is not None else None)
+            if np.isfinite(v):
+                vals.append(v)
+        return nw_mean_test(np.array(vals), lag).t
+
+    t_obs = tstat(S)
+    if not math.isfinite(t_obs):
+        return t_obs, np.nan
+    rng = np.random.default_rng(seed)
+    hits = 1
+    for _ in range(n_perm):
+        tb = tstat(S[:, rng.permutation(S.shape[1])])
+        hits += math.isfinite(tb) and abs(tb) >= abs(t_obs)
+    return t_obs, hits / (n_perm + 1)
+
+
 # --- hypothesis evaluation --------------------------------------------------------------------
 def _series_for(h: dict, panels: dict[str, pd.DataFrame], min_names: int) -> pd.Series:
     panel = panels[h.get("entry", "primary")]
@@ -311,11 +387,19 @@ def evaluate_plan(plan: dict, panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
             lag = max(int(h["horizon"]) - 1, 0)
             mt = nw_mean_test(s.to_numpy(), lag)
             n_eff = len(s) / int(h["horizon"])
+            p = mt.p(sided, h.get("expected_sign", 1))
+            inference = h.get("inference", "nw_t")
+            if inference == "ticker_permutation":
+                _, p = permutation_test(panels[h.get("entry", "primary")], h, min_names, lag,
+                                        n_perm=int(plan.get("permutations", 2000)),
+                                        seed=int(plan.get("seed", 0)) + len(rows))
+            elif inference != "nw_t":
+                raise ValueError(f"unknown inference {inference!r}")
             rows.append({
                 "family": family, "id": h["id"], "kind": h["kind"], "score": h["score"],
                 "outcome": f"{h['outcome']}_{h['horizon']}", "entry": h.get("entry", plan["entry"]["primary"]),
                 "n_dates": mt.n, "n_eff": n_eff, "estimate": mt.mean, "se": mt.se, "t": mt.t,
-                "p": mt.p(sided, h.get("expected_sign", 1)), "expected_sign": h.get("expected_sign", 1),
+                "p": p, "inference": inference, "expected_sign": h.get("expected_sign", 1),
             })
     res = pd.DataFrame(rows)
     if res.empty:
