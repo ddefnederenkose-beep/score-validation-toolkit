@@ -21,3 +21,7 @@ A plan is never edited. A change is a new, dated plan that states what changed a
 | 2026-12-08d (amends 2026-12-08c) | `2026-12-08d_prereg.json` | `648b681e9ea5dd0f50fe454dc7adc6efd7282a0482fbe24d1249d0322a3cbc7c` |
 | 2026-12-08-bist100b (amends 2026-12-08-bist100) | `2026-12-08-bist100b_prereg.md` | `f369373661453633eb2a9d7a2972449ef55263d7880b3e51958dea99148058c1` |
 | 2026-12-08-bist100b (amends 2026-12-08-bist100) | `2026-12-08-bist100b_prereg.json` | `752c196c4c5cd246f60c844a48a1997c9329245135b5f87910d4831f45c0746a` |
+| 2026-12-16 (second cohort from 2026-12-16; parallel to 2026-12-08d, which stays in force) | `2026-12-16_prereg.md` | `6f33cab4d07de63d506a84b1e3d8dbd4d3e145b2753ce4c301e8ddad129f05d0` |
+| 2026-12-16 (second cohort from 2026-12-16; parallel to 2026-12-08d, which stays in force) | `2026-12-16_prereg.json` | `530609c05edd7facc69e7de0d486d819f9e2ad72ddde6375963a00b0fb673b26` |
+| 2026-12-16-bist100 (second cohort; parallel to 2026-12-08-bist100b, which stays in force) | `2026-12-16-bist100_prereg.md` | `ebde915feb9e9e90b569ea0342732ea648f72d64d816e9535cec6d91bfb9317b` |
+| 2026-12-16-bist100 (second cohort; parallel to 2026-12-08-bist100b, which stays in force) | `2026-12-16-bist100_prereg.json` | `85f2b3084d5afed5ce79e9a4665b98998c6478e80f5e711eec09d92a68a4b3c3` |
