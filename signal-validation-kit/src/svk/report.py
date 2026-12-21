@@ -1,0 +1,283 @@
+"""Tek dosyalik, cevrimdisi HTML rapor. Harici baglanti, yazi tipi ya da betik yoktur.
+
+Rapora ham satir, yerel dosya yolu ya da gizli bilgi gomulmez: yalnizca sayimlar, ozetler,
+dosya adlari ve SHA-256 ozetleri yer alir. Butun metinler kacislanir.
+"""
+
+from __future__ import annotations
+
+import json
+from html import escape as E
+
+REASONS = {
+    "NO_PRICE_SYMBOL": "Fiyat dosyasında sembol yok",
+    "NO_PRICE_DAY": "O gün için fiyat yok",
+    "OUT_OF_SESSION": "Sinyal seans kapanışından sonra geldi; pencere sonraki seansa taşınmaz",
+    "LEAK_AFTER_ENTRY": "Sinyal giriş fiyatından sonra kullanılabilir oldu (sızıntı)",
+    "OVERLAP": "Aynı sembol ve türde önceki olayın penceresiyle çakışıyor",
+    "SESSION_END": "Hedef pencere seans kapanışını aşıyor",
+    "PENDING": "Hedef pencere henüz oluşmadı (bekliyor)",
+    "DATA_GAP": "Pencerede eksik bar var",
+    "NO_PRE_WINDOW": "Olay öncesi pencere yok (seans başı ya da eksik bar)",
+    "NO_CONTROL": "Yeterli kontrol penceresi yok",
+    "NO_DIRECTION": "Yönlü hedef için yön boş",
+    "NO_BENCHMARK": "Referans endeks eşleşmiyor",
+    "TOO_FEW_NAMES": "Kesitte yeterli hisse yok",
+    "CONSTANT": "Skor ya da hedef sabit; IC tanımsız",
+}
+DECISION = {
+    "reject": ("Doğrulandı", "ok"), "no_reject": ("Doğrulanmadı", "neutral"),
+    "insufficient_data": ("Yetersiz veri", "wait"), "not_computable": ("Hesaplanamadı", "wait"),
+    "reject_below_min_effect": ("Anlamlı ama asgari etkinin altında", "neutral"),
+}
+HEADLINE = {
+    "confirmed": "En az bir ana hipotez, çoklu test düzeltmesinden sonra doğrulandı.",
+    "not_confirmed": "Ana hipotezlerin hiçbiri doğrulanmadı.",
+    "insufficient_data": "Planın asgari örnek koşulu karşılanmadı. Karar beklemede.",
+    "partly_insufficient": "Ana hipotezlerin bir kısmı için veri yetersiz; kalanlar doğrulanmadı.",
+    "blocked": "Kilit denetimi başarısız. Resmî karar üretilmedi.",
+}
+TARGET = {
+    "parkinson_delta_vs_control": "Parkinson oynaklığındaki artış, kontrol pencerelerine göre",
+    "abs_car_vs_control": "Mutlak kümülatif anormal getiri, kontrol pencerelerine göre",
+    "car": "Yönle çarpılmış kümülatif anormal getiri", "ic": "Günlük ortalama Spearman IC",
+    "quantile_spread": "En yüksek ve en düşük dilimin getiri farkı",
+}
+DIR = {"positive": "pozitif (tek taraflı)", "negative": "negatif (tek taraflı)", "two_sided": "çift taraflı"}
+
+CSS = """
+:root{--ink:#14202b;--mut:#5b6672;--line:#d9dee4;--bg:#fff;--soft:#f4f6f8;--ok:#0b6b53;--bad:#a4262c;--wait:#8a5a00}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:980px;margin:0 auto;padding:28px 20px 60px}h1{font-size:26px;margin:0 0 6px}h2{font-size:18px;margin:34px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}
+p{margin:8px 0}.mut{color:var(--mut)}.tags span{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:2px 8px;margin:0 6px 6px 0;font-size:13px}
+.box{border:1px solid var(--line);border-left-width:6px;border-radius:6px;padding:12px 16px;margin:14px 0;background:var(--soft)}
+.box.ok{border-left-color:var(--ok)}.box.bad{border-left-color:var(--bad);background:#fdf1f1}.box.wait{border-left-color:var(--wait)}.box.neutral{border-left-color:var(--mut)}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14px}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{font-weight:600;background:var(--soft)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;border-radius:10px;padding:1px 9px;font-size:13px;border:1px solid}.pill.ok{color:var(--ok)}.pill.neutral{color:var(--mut)}.pill.wait{color:var(--wait)}.pill.bad{color:var(--bad)}
+code{font-family:ui-monospace,Consolas,monospace;font-size:13px;word-break:break-all}svg{max-width:100%;height:auto}
+.scroll{overflow-x:auto}@media print{main{max-width:none}h2{break-after:avoid}table{break-inside:avoid}}
+"""
+
+
+def _num(x, digits=4):
+    if x is None:
+        return "–"
+    if isinstance(x, float):
+        if x != 0 and abs(x) < 10 ** -digits:
+            return f"{x:.2e}".replace(".", ",")
+        return f"{x:.{digits}f}".replace(".", ",")
+    return str(x)
+
+
+def _pct(x):
+    return "–" if x is None else f"%{100 * x:.1f}".replace(".", ",")
+
+
+def _table(head, rows, num_cols=()):
+    h = "".join(f'<th class="{"n" if i in num_cols else ""}">{E(str(c))}</th>' for i, c in enumerate(head))
+    body = ""
+    for r in rows:
+        body += "<tr>" + "".join(
+            f'<td class="{"n" if i in num_cols else ""}">{c if isinstance(c, _Raw) else E(str(c))}</td>'
+            for i, c in enumerate(r)) + "</tr>"
+    return f'<div class="scroll"><table><thead><tr>{h}</tr></thead><tbody>{body}</tbody></table></div>'
+
+
+class _Raw(str):
+    """Zaten guvenli HTML."""
+
+
+def _forest(members):
+    """Her (hipotez, ufuk) icin etki ve %95 araligi. Renk tek anlatim araci degildir: karar
+    ayrica sekil ve metinle de verilir."""
+    rows = [m for m in members if m.get("effect") is not None]
+    if not rows:
+        return ""
+    vals = [v for m in rows for v in ([m["effect"]] + (m["ci"] or []))] + [0.0]
+    lo, hi = min(vals), max(vals)
+    pad = (hi - lo) * 0.08 or 1.0
+    lo, hi = lo - pad, hi + pad
+    W, left, rowh = 760, 190, 30
+    H = 40 + rowh * len(rows)
+    x = lambda v: left + (v - lo) / (hi - lo) * (W - left - 20)  # noqa: E731
+    out = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Etki ve güven aralıkları">',
+           f'<line x1="{x(0):.1f}" y1="14" x2="{x(0):.1f}" y2="{H - 22}" stroke="#5b6672" stroke-dasharray="4 3"/>',
+           f'<text x="{x(0):.1f}" y="{H - 6}" font-size="12" text-anchor="middle" fill="#5b6672">0</text>']
+    for i, m in enumerate(rows):
+        y = 30 + rowh * i
+        rej = m["decision"] == "reject"
+        col = "#0b6b53" if rej else "#5b6672"
+        label = f'{m["hypothesis"]} · {m["horizon"]} bar' + (" (ana)" if m["primary"] else "")
+        out.append(f'<text x="8" y="{y + 4}" font-size="13" fill="#14202b">{E(label)}</text>')
+        if m["ci"]:
+            out.append(f'<line x1="{x(m["ci"][0]):.1f}" y1="{y}" x2="{x(m["ci"][1]):.1f}" y2="{y}" stroke="{col}" stroke-width="2"/>')
+        cx = x(m["effect"])
+        out.append(f'<rect x="{cx - 5:.1f}" y="{y - 5}" width="10" height="10" fill="{col}"/>' if rej else
+                   f'<circle cx="{cx:.1f}" cy="{y}" r="5" fill="#fff" stroke="{col}" stroke-width="2"/>')
+    out.append("</svg>")
+    return "".join(out) + '<p class="mut">Dolu kare: doğrulandı. Boş daire: doğrulanmadı ya da veri yetersiz. Çizgi, tek hipotez için %95 aralıktır; aile geneli için düzeltilmiş değildir.</p>'
+
+
+def _power_svg(pc):
+    rows = pc["rows"]
+    days = sorted({r["n_days"] for r in rows})
+    effs = sorted({r["effect"] for r in rows})
+    W, H, L, B_ = 640, 300, 56, 40
+    x = lambda v: L + (effs.index(v) / max(1, len(effs) - 1)) * (W - L - 110)  # noqa: E731
+    y = lambda p: 16 + (1 - p) * (H - B_ - 16)  # noqa: E731
+    dash = ["", "6 4", "2 3", "8 3 2 3"]
+    out = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Güç eğrisi">']
+    for p in (0, 0.5, 0.8, 1):
+        out.append(f'<line x1="{L}" y1="{y(p):.1f}" x2="{W - 110}" y2="{y(p):.1f}" stroke="#d9dee4"/>'
+                   f'<text x="{L - 6}" y="{y(p) + 4:.1f}" font-size="12" text-anchor="end" fill="#5b6672">%{int(p * 100)}</text>')
+    for e in effs:
+        out.append(f'<text x="{x(e):.1f}" y="{H - 18}" font-size="12" text-anchor="middle" fill="#5b6672">{_num(e, 2)}</text>')
+    out.append(f'<text x="{(L + W - 110) / 2}" y="{H - 2}" font-size="12" text-anchor="middle" fill="#5b6672">gömülü etki ({E(pc["param"])})</text>')
+    for i, d in enumerate(days):
+        pts = [(x(r["effect"]), y(r["power"])) for r in rows if r["n_days"] == d]
+        out.append(f'<polyline fill="none" stroke="#14202b" stroke-width="2" stroke-dasharray="{dash[i % 4]}" points="{" ".join(f"{a:.1f},{b:.1f}" for a, b in pts)}"/>')
+        out += [f'<circle cx="{a:.1f}" cy="{b:.1f}" r="3" fill="#14202b"/>' for a, b in pts]
+        out.append(f'<text x="{pts[-1][0] + 8:.1f}" y="{pts[-1][1] + 4:.1f}" font-size="12" fill="#14202b">{d} gün</text>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+def _audit_html(a):
+    if not a:
+        return ('<div class="box wait"><b>Yöntem denetimi bu çalıştırmaya eklenmedi.</b> '
+                'Yanlış pozitif oranı ve güç eğrisi için <code>svk audit</code> çalıştırıp çıktısını '
+                '<code>--audit</code> ile verin.</div>')
+    verdict = {"pass": ("Geçti", "ok"), "pass_uncertain": ("Geçti, üst sınır eşiği aşıyor", "wait"),
+               "fail": ("Kaldı", "bad")}
+    rows = []
+    for name, w in a.get("null_worlds", {}).items():
+        for f, r in w["families"].items():
+            lab, cls = verdict[r["verdict"]]
+            if r["verdict"] == "fail" and r["ci"][0] <= r["alpha"]:
+                lab, cls = "Eşiğin üstünde; aralık eşiği içeriyor", "wait"
+            rows.append([name, f, w["reps"], r["false_rejects"], _pct(r["rate"]),
+                         f'{_pct(r["ci"][0])} – {_pct(r["ci"][1])}', _pct(r["alpha"]),
+                         _Raw(f'<span class="pill {cls}">{lab}</span>')])
+    h = f'<p>Etkisiz sentetik dünyalarda bütün karar süreci {E(str(a.get("label", "")))} tekrar edildi. Yanlış pozitif, ailede en az bir hipotezin doğrulanmış sayılmasıdır.</p>'
+    h += _table(["Etkisiz dünya", "Aile", "Tekrar", "Yanlış ret", "Oran", "%95 aralık", "Eşik", "Sonuç"], rows, (2, 3, 4, 5, 6))
+    for name, note in a.get("notes", {}).items():
+        h += f'<p class="mut"><b>{E(name)}:</b> {E(note)}</p>'
+    if a.get("power"):
+        h += "<h3>Güç eğrisi</h3><p>Ana ufukta, düzeltmeden sonra doğrulama oranı. Hedef güç %80.</p>" + _power_svg(a["power"])
+        h += _table(["Gün", "Etki", "Güç", "%95 aralık"],
+                    [[r["n_days"], _num(r["effect"], 2), _pct(r["power"]), f'{_pct(r["ci"][0])} – {_pct(r["ci"][1])}']
+                     for r in a["power"]["rows"]], (0, 1, 2, 3))
+    return h
+
+
+def render(res: dict) -> str:
+    """Sonuc nesnesinden HTML metni."""
+    meta, lock = res["meta"], res["lock"]
+    blocked = res["status"] == "blocked"
+    head = HEADLINE["blocked"] if blocked else HEADLINE[res["decision"].replace("exploratory_", "")]
+    cls = "bad" if blocked else {"confirmed": "ok", "not_confirmed": "neutral"}.get(
+        res["decision"].replace("exploratory_", ""), "wait")
+    lock_label = {"locked": "KİLİTLİ PLAN", "exploratory": "KEŞİF (kilitsiz)", "blocked": "KİLİT UYARISI"}[lock["state"]]
+    p = ['<!doctype html><html lang="tr"><head><meta charset="utf-8">',
+         '<meta name="viewport" content="width=device-width,initial-scale=1">',
+         f'<title>Sinyal doğrulama raporu</title><style>{CSS}</style></head><body><main>',
+         '<h1>Sinyal doğrulama raporu</h1>',
+         f'<p class="tags"><span>{E(meta["data_label"])} VERİ</span><span>{lock_label}</span>'
+         f'<span>svk {E(meta["svk_version"])}</span><span>şema {E(meta["schema_version"])}</span></p>',
+         f'<div class="box {cls}"><b>{E(head)}</b></div>']
+    if blocked:
+        p.append(f'<div class="box bad"><b>{E(lock["message"])}</b> (kod: <code>{E(lock["code"])}</code>)<br>'
+                 f'Kilitli plan kimliği: <code>{E(str(lock.get("old_id", "–")))}</code><br>'
+                 f'Sunulan plan kimliği: <code>{E(str(lock.get("new_id", "–")))}</code><br>'
+                 'Değişiklik bilinçliyse yeni bir <code>plan_id</code> ile yeni kilit oluşturun. Eski kilit ve kaydı silinmez.</div>')
+        if lock.get("diff"):
+            p.append("<h2>Değişen alanlar</h2>" + _table(
+                ["Alan", "Kilitli değer", "Yeni değer"],
+                [[d["path"], json.dumps(d["old"], ensure_ascii=False), json.dumps(d["new"], ensure_ascii=False)]
+                 for d in lock["diff"]]))
+        p.append(_repro(res) + "</main></body></html>")
+        return "".join(p)
+    plan = res["plan"]
+    if lock["state"] == "exploratory":
+        p.append('<div class="box wait"><b>Bu çalıştırma keşif amaçlıdır.</b> Plan kilitlenmeden çalıştırıldı; sonuçlar doğrulayıcı kanıt sayılmaz.</div>')
+    # plan ozeti
+    p.append("<h2>Kilitli plan</h2>")
+    bar = "günlük" if plan["bar_minutes"] == 1440 else f'{plan["bar_minutes"]} dakika'
+    p.append(_table(["Alan", "Değer"], [
+        ["Plan kimliği", plan["plan_id"]], ["Sorumlu", plan["owner"]],
+        ["Plan özeti (SHA-256)", _Raw(f'<code>{E(str(lock.get("plan_sha256", "kilitsiz")))}</code>')],
+        ["Kilit zamanı (UTC)", lock.get("locked_at_utc", "–")], ["Kayıt defteri", {"dogrulandi": "doğrulandı", "yok": "yok"}.get(lock.get("ledger"), "–")],
+        ["Sinyal türü", "olay" if plan["signal_kind"] == "event" else "sürekli skor"],
+        ["Bar süresi", bar], ["Seans", f'{plan["session"]["open"]}–{plan["session"]["close"]} ({plan["timezone"]})'],
+        ["Giriş kuralı", f'{plan["entry"]["rule"]}, gecikme {plan["entry"]["delay_seconds"]} sn'],
+        ["Referans endeks", plan.get("benchmark_symbol", "–")],
+        ["Çıkarım", f'{plan["inference"]["method"]}, {plan["inference"]["n_resamples"]} yeniden örnekleme, blok {plan["inference"]["block_days"]} gün, tohum {plan["inference"]["seed"]}'],
+        ["Kontrol eşleştirmesi", f'{plan["control"]["match"]}, geriye {plan["control"]["lookback_days"]} gün, en az {plan["control"]["min_controls"]} pencere'],
+    ]))
+    p.append(_table(["Kimlik", "Hedef", "Ufuklar (bar)", "Ana ufuk", "Yön", "Aile", "Asgari gün / olay"],
+                    [[h["id"], TARGET[h["target"]], ", ".join(map(str, h["horizons"])), h["primary"],
+                      DIR[h["direction"]], f'{h["family"]} (eşik {_pct(plan["families"][h["family"]]["alpha"])}, {plan["families"][h["family"]].get("adjust", "holm")})',
+                      f'{h["min_days"]} / {h["min_events"]}'] for h in plan["hypotheses"]]))
+    # veri kalitesi
+    pq, sq, flow = res["quality"]["prices"], res["quality"]["signals"], res["flow"]
+    p.append("<h2>Veri kalitesi ve örneklem akışı</h2>")
+    p.append(_table(["Fiyat dosyası", "Sayı"], [
+        ["Gelen satır", pq["rows_in"]], ["Kullanılan bar", pq["rows_used"]],
+        ["Okunamayan zaman damgası", pq["bad_timestamps"]], ["Saat dilimi olmayan damga (plan saat dilimi varsayıldı)", pq["naive_timestamps"]],
+        ["Yinelenen bar (ilki tutuldu)", pq["duplicate_bars"]], ["Geçersiz OHLC", pq["invalid_ohlc"]],
+        ["Seans ızgarası dışında", pq["outside_session_grid"]], ["Veri kesiminden sonra", pq.get("after_cutoff", 0)],
+        ["Sembol / gün / gün başına bar", f'{pq["symbols"]} / {pq["days"]} / {pq["bars_per_day"]}'],
+        ["Izgara kapsamı", _pct(pq["grid_coverage"])], ["İlk ve son bar", f'{pq["first_bar"]} → {pq["last_bar"]}'],
+    ], (1,)))
+    srows = [["Gelen satır", sq["rows_in"]], ["Geçerli satır", sq["rows_valid"]],
+             ["Okunamayan zaman damgası", sq["bad_timestamps"]], ["Saat dilimi olmayan damga", sq["naive_timestamps"]],
+             ["Yinelenen satır (ilki tutuldu)", sq["duplicate_rows"]],
+             ["Erişim gecikmesi nedeniyle kaydırılan (available_at)", sq.get("shifted_by_available_at", 0)],
+             ["available_at, timestamp'ten önce (yok sayıldı)", sq.get("available_before_timestamp", 0)],
+             ["Evren dışı", sq.get("outside_universe", 0)], ["Yinelenen kimlik", sq.get("duplicate_ids", 0)],
+             ["Izgaraya yerleşen", flow["located"]]]
+    for code, n in sorted(flow["excluded_at_location"].items()):
+        srows.append([f'Dışlanan: {REASONS.get(code, code)}', n])
+    p.append(_table(["Sinyal dosyası", "Sayı"], srows, (1,)))
+    leak = flow["excluded_at_location"].get("LEAK_AFTER_ENTRY", 0)
+    if plan["entry"]["rule"] == "next_full_bar":
+        p.append('<p class="mut">Sızıntı denetimi: giriş, sinyalin kullanılabilir olduğu andan kesinlikle sonra başlayan ilk tam bardır. Bu kuralda bir sinyal kendi giriş fiyatından sonra gelemez; geç gelen sinyalin girişi ileri kayar ve yukarıda sayılır.</p>')
+    else:
+        p.append(f'<div class="box {"bad" if leak else "ok"}"><b>Sızıntı denetimi:</b> giriş fiyatından sonra kullanılabilir olan {leak} kayıt analiz dışında bırakıldı.</div>')
+    if res.get("staleness") and res["staleness"]["unchanged_share"] is not None:
+        st = res["staleness"]
+        p.append(f'<p><b>Bayatlık göstergesi:</b> bir önceki gözlemle aynı kalan skorların payı {_pct(st["unchanged_share"])}; bütün hisselerin aynı kaldığı kesit sayısı {st["frozen_cross_sections"]}. Aynı değerin tekrarı güncelleme yapılmadığını kanıtlamaz, bakılması gereken yeri gösterir.</p>')
+    # hipotezler
+    p.append("<h2>Hipotez sonuçları</h2>" + _forest(res["members"]))
+    rows = []
+    for m in res["members"]:
+        lab, c = DECISION[m["decision"]]
+        rows.append([m["hypothesis"], f'{m["horizon"]}{" (ana)" if m["primary"] else ""}', m["n"], m["n_days"],
+                     _num(m["effect"], 5), "–" if not m["ci"] else f'{_num(m["ci"][0], 5)} – {_num(m["ci"][1], 5)}',
+                     _num(m["p"]), _num(m.get("p_adj")), _Raw(f'<span class="pill {c}">{lab}</span>')])
+    p.append(_table(["Hipotez", "Ufuk (bar)", "Örnek", "Gün", "Etki", "%95 aralık", "Ham p", "Düzeltilmiş p", "Karar"], rows, (2, 3, 4, 5, 6, 7)))
+    p.append('<p class="mut">Örnek: olay çalışmasında olay sayısı, skor çalışmasında kesit sayısı. Hesaplanamayan ya da verisi yetersiz üyeler aile boyutunu azaltmaz. Sonuç nedensellik göstermez.</p>')
+    ex = []
+    for m in res["members"]:
+        for code, n in sorted(m["excluded"].items()):
+            ex.append([m["hypothesis"], m["horizon"], REASONS.get(code, code), n])
+    if ex:
+        p.append("<h3>Hipotez bazında dışlananlar</h3>" + _table(["Hipotez", "Ufuk", "Gerekçe", "Sayı"], ex, (1, 3)))
+    p.append("<h2>Yöntem denetimi</h2>" + _audit_html(res.get("audit")))
+    p.append("<h2>Yöntem sınırları</h2><ul>"
+             "<li>Anormal getiri, hisse getirisi eksi endeks getirisidir (beta 1 varsayımı). Piyasa modeli bu sürümde yok.</li>"
+             "<li>İşlem takvimi fiyat dosyasındaki günlerden çıkarılır. Yarım gün ve işlem durması eksik bar olarak görünür ve sayılır.</li>"
+             "<li>Kontrol pencereleri yalnızca geçmişten seçilir. Alarmı tetikleyen fiyat hareketinin kendisi oynaklığı yükseltiyorsa, eşleştirme kuralı bunu tam ayıramayabilir; yöntem denetimindeki tetiklenen alarm dünyasına bakın.</li>"
+             "<li>Tavan ya da taban kilitli barlarda yüksek ve düşük eşittir, Parkinson oynaklığı sıfır çıkar.</li></ul>")
+    p.append(_repro(res) + "</main></body></html>")
+    return "".join(p)
+
+
+def _repro(res):
+    m = res["meta"]
+    return "<h2>Tekrar üretim bilgisi</h2>" + _table(["Alan", "Değer"], [
+        ["Sinyal dosyası", m["signals_name"]], ["Sinyal özeti (SHA-256)", _Raw(f'<code>{E(m["signals_sha256"])}</code>')],
+        ["Fiyat dosyası", m["prices_name"]], ["Fiyat özeti (SHA-256)", _Raw(f'<code>{E(m["prices_sha256"])}</code>')],
+        ["Ortam", f'Python {m["python"]}, numpy {m["numpy"]}, pandas {m["pandas"]}'],
+        ["Çalıştırma kimliği", res.get("run_id", "–")]])

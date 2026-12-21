@@ -1,0 +1,224 @@
+"""Olay calismasi: anormal getiri (AR), kumulatif anormal getiri (CAR) ve olay oncesi/sonrasi
+Parkinson oynakligi, eslestirilmis kontrol pencereleriyle.
+
+AR = hisse bar getirisi - referans endeks bar getirisi (piyasaya gore duzeltilmis model).
+Pencerenin ilk barinda getiri acilistan kapanisa, sonraki barlarda onceki kapanistan kapanisa
+olculur. CAR, penceredeki AR degerlerinin toplamidir.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from .io import Panel
+from .vol import parkinson_var
+
+
+def _cum(a):
+    """NaN'lari sifir sayan kumulatif toplam ve gecerli eleman sayaci; basta sifir sutunu var."""
+    fin = np.isfinite(a)
+    z = np.zeros(a.shape[:-1] + (1,))
+    return (np.concatenate([z, np.cumsum(np.where(fin, a, 0.0), axis=-1)], axis=-1),
+            np.concatenate([z, np.cumsum(fin, axis=-1)], axis=-1))
+
+
+class Grid:
+    """Panelden turetilen pencere toplamlari. Bir kez kurulur, butun hipotezler kullanir."""
+
+    def __init__(self, panel: Panel, plan: dict):
+        self.p = panel
+        self.first_open = plan["entry"]["rule"] != "same_close"
+        self.C = panel.c.shape[2]
+        self.cv, self.nv = _cum(parkinson_var(panel.h, panel.l))
+        with np.errstate(invalid="ignore", divide="ignore"):
+            self.r_oc = panel.c / panel.o - 1
+            cc = np.full_like(panel.c, np.nan)
+            cc[:, :, 1:] = panel.c[:, :, 1:] / panel.c[:, :, :-1] - 1
+        self.r_cc = cc
+        b = plan.get("benchmark_symbol")
+        self.has_bench = b in panel.sidx
+        if self.has_bench:
+            bi = panel.sidx[b]
+            self.ar_oc = self.r_oc - self.r_oc[bi][None]
+            self.car_c, self.car_n = _cum(self.r_cc - self.r_cc[bi][None])
+        self.busy = None
+
+    def mark_events(self, loc: pd.DataFrame, kmax: int):
+        """Herhangi bir olayin sinyal barindan en uzun hedef penceresinin sonuna kadar olan
+        barlari isaretler. Kontrol penceresi bu barlara degemez."""
+        m = np.zeros(self.p.c.shape, bool)
+        ok = (loc["s"].to_numpy() >= 0) & ~loc["reason"].isin(["NO_PRICE_DAY", "NO_PRICE_SYMBOL"]).to_numpy()
+        for s, r, ca, ce in loc.loc[ok, ["s", "row", "ca", "ce"]].to_numpy():
+            m[s, r, max(ca, 0):min(ce + kmax, self.C)] = True
+        self.busy, _ = _cum(m.astype(float))
+
+    # asagidaki islevler ayni sembol icin (rows, ca, ce) dizileri alir ------------------------
+    def vol_pair(self, s, rows, ca, ce, k):
+        """(onceki oynaklik, sonraki oynaklik); pencere eksikse NaN."""
+        a0, a1 = np.maximum(ca - k, 0), ca
+        b0, b1 = ce, np.minimum(ce + k, self.C)
+        okp = (ca - k >= 0) & (self.nv[s, rows, a1] - self.nv[s, rows, a0] == k)
+        oka = (ce + k <= self.C) & (self.nv[s, rows, b1] - self.nv[s, rows, b0] == k)
+        pre = np.where(okp, np.sqrt((self.cv[s, rows, a1] - self.cv[s, rows, a0]) / k), np.nan)
+        post = np.where(oka, np.sqrt((self.cv[s, rows, b1] - self.cv[s, rows, b0]) / k), np.nan)
+        return pre, post
+
+    def trigger_vol(self, s, rows, ca, ce):
+        """Sinyal barinin (giristen onceki, pencere disi barlarin) oynakligi."""
+        n = self.nv[s, rows, ce] - self.nv[s, rows, ca]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return np.where((ce > ca) & (n == ce - ca),
+                            np.sqrt((self.cv[s, rows, ce] - self.cv[s, rows, ca]) / (ce - ca)), np.nan)
+
+    def car(self, s, rows, ce, k):
+        if not self.has_bench:
+            return np.full(np.broadcast(rows, ce).shape, np.nan)
+        end = np.minimum(ce + k, self.C)
+        cec = np.minimum(ce, self.C - 1)
+        if self.first_open:
+            n = self.car_n[s, rows, end] - self.car_n[s, rows, np.minimum(ce + 1, self.C)]
+            val = self.ar_oc[s, rows, cec] + self.car_c[s, rows, end] \
+                - self.car_c[s, rows, np.minimum(ce + 1, self.C)]
+            ok = (ce + k <= self.C) & (n == k - 1)
+        else:
+            n = self.car_n[s, rows, end] - self.car_n[s, rows, cec]
+            val = self.car_c[s, rows, end] - self.car_c[s, rows, cec]
+            ok = (ce + k <= self.C) & (n == k)
+        return np.where(ok, val, np.nan)
+
+    def clean(self, s, rows, ca, ce, k):
+        """Pencere araligina (onceki pencerenin basindan sonraki pencerenin sonuna) hicbir olay
+        degmiyorsa True."""
+        a, b = np.clip(ca - k, 0, self.C), np.clip(ce + k, 0, self.C)
+        return self.busy[s, rows, b] - self.busy[s, rows, a] == 0
+
+    def fwd_return(self, s, rows, ce, k):
+        """Giristen k bar sonrasina bilesik getiri (skor hedefi)."""
+        p = self.p
+        last = np.minimum(ce + k - 1, self.C - 1)
+        n = self.nv[s, rows, np.minimum(ce + k, self.C)] - self.nv[s, rows, np.minimum(ce, self.C)]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            if self.first_open:
+                base = p.o[s, rows, np.minimum(ce, self.C - 1)]
+                ok = (ce + k <= self.C) & (n == k)
+            else:
+                base = p.c[s, rows, np.clip(ce - 1, 0, self.C - 1)]
+                ok = (ce >= 1) & (ce + k <= self.C) & (n == k) & np.isfinite(base)
+            return np.where(ok, p.c[s, rows, last] / base - 1, np.nan)
+
+
+def _pending(panel: Panel, row: int, ce: int, k: int) -> bool:
+    """Pencerenin sonu, verideki son barin bitisinden sonra mi?"""
+    if panel.last_bar_end is None:
+        return False
+    last = panel.last_bar_end.tz_localize(None) if panel.last_bar_end.tzinfo else panel.last_bar_end
+    if panel.daily:
+        return ce + k > len(panel.days)
+    end = pd.Timestamp(panel.days[row]) + pd.Timedelta(minutes=panel.open_min + (ce + k) * panel.bar_minutes)
+    return end > last
+
+
+def drop_overlaps(loc: pd.DataFrame, kmax: int) -> pd.DataFrame:
+    """Ayni sembol ve turde, onceki tutulan olayin en uzun hedef penceresi bitmeden gelen olayi
+    OVERLAP olarak isaretler (kural: ilk olayi tut)."""
+    loc = loc.sort_values(["avail", "symbol"]).copy()
+    reason = loc["reason"].to_numpy().copy()
+    last_end = {}
+    for i, (s, typ, row, ce, rs) in enumerate(zip(loc["s"], loc["event_type"], loc["row"], loc["ce"], reason)):
+        if rs:
+            continue
+        key = (s, typ, row)
+        if key in last_end and ce < last_end[key]:
+            reason[i] = "OVERLAP"
+        else:
+            last_end[key] = ce + kmax
+    loc["reason"] = reason
+    return loc
+
+
+def event_effects(grid: Grid, ev: pd.DataFrame, target: str, k: int, plan: dict) -> pd.DataFrame:
+    """Her olay icin hedef degeri (effect) ve analiz disi kalma gerekcesi (reason).
+
+    * car: CAR x yon. Yon bos ise NO_DIRECTION.
+    * abs_car_vs_control: |CAR| - kontrol pencerelerindeki |CAR| ortalamasi.
+    * parkinson_delta_vs_control: (sonraki - onceki oynaklik) - kontrol pencerelerindeki ayni
+      farkin ortalamasi.
+    """
+    p, ctl = grid.p, plan["control"]
+    rows_out = []
+    L, need, nn = ctl["lookback_days"], ctl["min_controls"], ctl["n_nearest"]
+    for s, row, ca, ce, day, direction, reason in zip(ev["s"], ev["row"], ev["ca"], ev["ce"],
+                                                     ev["day"], ev["direction"], ev["reason"]):
+        eff, n_ctl = np.nan, 0
+        if not reason:
+            one = np.array([row])
+            if ce + k > grid.C:
+                reason = "PENDING" if _pending(p, row, ce, k) else "SESSION_END"
+            elif target == "car":
+                v = grid.car(s, one, np.array([ce]), k)[0]
+                if not np.isfinite(v):
+                    reason = "PENDING" if _pending(p, row, ce, k) else (
+                        "NO_BENCHMARK" if not grid.has_bench else "DATA_GAP")
+                elif direction not in (1, -1):
+                    reason = "NO_DIRECTION"
+                else:
+                    eff = v * direction
+            else:
+                pre, post = grid.vol_pair(s, one, np.array([ca]), np.array([ce]), k)
+                own_car = grid.car(s, one, np.array([ce]), k)[0] if target == "abs_car_vs_control" else 0.0
+                if not np.isfinite(post[0]) or not np.isfinite(own_car):
+                    reason = "PENDING" if _pending(p, row, ce, k) else (
+                        "NO_BENCHMARK" if target == "abs_car_vs_control" and not grid.has_bench
+                        else "DATA_GAP")
+                elif target == "parkinson_delta_vs_control" and not np.isfinite(pre[0]):
+                    reason = "NO_PRE_WINDOW"
+                else:
+                    # kontrol adaylari: ayni sembol, ayni saat, yalnizca gecmis
+                    if p.daily:
+                        sh = np.arange(1, L + 1)
+                        c_rows, c_ca, c_ce = np.zeros(L, int), ca - sh, ce - sh
+                        keep = c_ca - k >= 0
+                    else:
+                        c_rows = np.arange(max(0, row - L), row)
+                        # tetik barina gore eslestirmede aday havuzu yakin saatleri de kapsar;
+                        # ayni saatteki 20 pencere icinde benzer buyuklukte hareket bulunmaz
+                        W = ctl["slot_window"] if ctl["match"] == "pre_vol_and_trigger_bar" else 0
+                        off = np.arange(-W, W + 1)
+                        c_rows = np.repeat(c_rows, len(off))
+                        c_ca = ca + np.tile(off, len(c_rows) // len(off))
+                        c_ce = c_ca + (ce - ca)
+                        keep = (c_ca - k >= 0) & (c_ce + k <= grid.C)
+                    c_rows, c_ca, c_ce = c_rows[keep], c_ca[keep], c_ce[keep]
+                    if len(c_rows):
+                        cpre, cpost = grid.vol_pair(s, c_rows, c_ca, c_ce, k)
+                        ok = grid.clean(s, c_rows, c_ca, c_ce, k) & np.isfinite(cpost)
+                        if target == "parkinson_delta_vs_control":
+                            cval = cpost - cpre
+                        else:
+                            cval = np.abs(grid.car(s, c_rows, c_ce, k))
+                        ok &= np.isfinite(cval)
+                        if ctl["match"] != "time_of_day":
+                            eps = 1e-12
+                            dist = (np.log(cpre + eps) - np.log(pre[0] + eps)) ** 2
+                            ok &= np.isfinite(cpre) & np.isfinite(pre[0])
+                            if ctl["match"] == "pre_vol_and_trigger_bar" and ce > ca:
+                                tr = grid.trigger_vol(s, one, np.array([ca]), np.array([ce]))[0]
+                                ctr = grid.trigger_vol(s, c_rows, c_ca, c_ce)
+                                dist = dist + (np.log(ctr + eps) - np.log(tr + eps)) ** 2
+                                ok &= np.isfinite(ctr) & np.isfinite(tr)
+                            if ok.sum() >= need:
+                                order = np.argsort(np.where(ok, dist, np.inf), kind="stable")[:nn]
+                                sel = np.zeros(len(ok), bool)
+                                sel[order] = True
+                                ok &= sel
+                        n_ctl = int(ok.sum())
+                    if n_ctl < need:
+                        reason = "NO_CONTROL"
+                    elif target == "parkinson_delta_vs_control":
+                        eff = (post[0] - pre[0]) - cval[ok].mean()
+                    else:
+                        eff = abs(own_car) - cval[ok].mean()
+        rows_out.append((eff, reason, n_ctl, day))
+    out = pd.DataFrame(rows_out, columns=["effect", "reason", "n_controls", "day"], index=ev.index)
+    return out

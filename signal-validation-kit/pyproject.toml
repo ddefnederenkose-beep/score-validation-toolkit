@@ -1,0 +1,34 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "svk"
+version = "0.1.0a1"
+description = "Sinyal dogrulama kiti: kilitli hipotezlerle skor ve olay sinyallerini cevrimdisi dogrular"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "scipy>=1.11",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=2.4,<3"]
+dev = ["pytest>=8.2", "statsmodels>=0.14", "mcp>=2.4,<3"]
+
+[project.scripts]
+svk = "svk.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/svk"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+markers = ["slow: uzun simulasyon"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

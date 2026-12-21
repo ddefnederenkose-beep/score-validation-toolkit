@@ -1,0 +1,46 @@
+{
+ "plan_id": "demo-anomaly-v1",
+ "plan_sha256": "a357782b5d577af418ac541132bd9c4daaa877fe896f9c137305d6a2ad4d2a8e",
+ "source_sha256": "7a2f0653523ca6939f253ee5db00467575a6dab70d815f13a87fe2f45c5b181e",
+ "locked_at_utc": "2026-12-21T16:03:14Z",
+ "svk_version": "0.1.0a1",
+ "approver": "ornek",
+ "plan": {
+  "schema_version": "0.1-taslak",
+  "plan_id": "demo-anomaly-v1",
+  "owner": "ornek-analist",
+  "timezone": "Europe/Istanbul",
+  "signal_kind": "event",
+  "bar_minutes": 5,
+  "session": {
+   "open": "10:00",
+   "close": "18:00"
+  },
+  "benchmark_symbol": "INDEX",
+  "families": {
+   "A": {
+    "alpha": 0.05,
+    "adjust": "holm"
+   }
+  },
+  "hypotheses": [
+   {
+    "id": "H1",
+    "event_type": "anomaly",
+    "target": "parkinson_delta_vs_control",
+    "horizons": [
+     3,
+     6,
+     12
+    ],
+    "primary": 6,
+    "direction": "positive",
+    "family": "A",
+    "min_days": 20,
+    "min_events": 30,
+    "text": "Alarmdan sonraki 30 dakikada oynaklik, eslesmis kontrol pencerelerine gore artar."
+   }
+  ],
+  "notes": "Ornek taslak. Kurum onayi degildir."
+ }
+}

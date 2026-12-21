@@ -1,0 +1,164 @@
+"""Tek calistirici. Komut satiri, MCP ve simulasyon ayni ``analyze`` islevini cagirir."""
+
+from __future__ import annotations
+
+import platform
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from . import SCHEMA_VERSION, __version__
+from .event import Grid, drop_overlaps, event_effects
+from .io import load_prices, load_signals, locate
+from .lock import LockError, load_lock, sha256_file
+from .score import cross_sections, staleness
+from .stats import cluster_boot_t, holm, newey_west, rng_for, side_p
+
+
+
+def _member(h, k, res, extra=None):
+    m = {"hypothesis": h["id"], "horizon": k, "primary": k == h["primary"], "family": h["family"],
+         "target": h["target"], "direction": h["direction"], **res}
+    m.update(extra or {})
+    return m
+
+
+def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False) -> dict:
+    """Dogrulanmis plan, Panel ve sinyal tablosundan butun hipotez sonuclarini uretir.
+
+    ``light`` simulasyon icindir: ayni kararlar, daha az ayrinti.
+    """
+    grid = Grid(panel, plan)
+    loc = locate(sig, panel, plan)
+    inf = plan["inference"]
+    members, flow = [], {}
+    kmax = max(k for h in plan["hypotheses"] for k in h["horizons"])
+    if plan["signal_kind"] == "event":
+        grid.mark_events(loc, kmax)
+        for h in plan["hypotheses"]:
+            ev = drop_overlaps(loc[loc["event_type"] == h["event_type"]], kmax)
+            for k in h["horizons"]:
+                eff = event_effects(grid, ev, h["target"], k, plan)
+                ok = eff["reason"] == ""
+                res = cluster_boot_t(eff.loc[ok, "effect"], eff.loc[ok, "day"],
+                                     n_resamples=inf["n_resamples"], block_days=inf["block_days"],
+                                     rng=rng_for(inf["seed"], f"{h['id']}|{k}"),
+                                     direction=h["direction"])
+                excl = dict(Counter(eff.loc[~ok, "reason"]))
+                members.append(_member(h, k, res, {"unit": "getiri" if "car" in h["target"] else "bar oynakligi",
+                                                   "excluded": excl, "n_in": len(eff),
+                                                   "mean_controls": float(eff.loc[ok, "n_controls"].mean()) if ok.any() and "control" in h["target"] else None}))
+    else:
+        for h in plan["hypotheses"]:
+            sub = loc[loc["signal_id"] == h["signal_id"]] if h.get("signal_id") else loc
+            sign = -1.0 if h.get("higher_is") == "bad" else 1.0
+            cs = cross_sections(grid, sub, h["horizons"], plan, sign)
+            col = "ic" if h["target"] == "ic" else "spread"
+            for k in h["horizons"]:
+                g = cs[cs["k"] == k]
+                good = g[g["status"] == ""]
+                daily = good.groupby("day")[col].mean()
+                res = {"n": int(len(good)), "n_days": int(len(daily)), "effect": None, "se": None,
+                       "t": None, "p": None, "ci": None}
+                if len(daily):
+                    lag = (k - 1 if panel.daily else 0) if inf["hac_lag"] == "horizon_minus_1" else int(inf["hac_lag"])
+                    m, se = newey_west(daily.to_numpy(), lag, inf["hac_small_sample"])
+                    res["effect"] = m
+                    if len(daily) >= 3 and se > 0:
+                        from scipy.stats import t as tdist
+                        q = float(tdist.ppf(0.975, len(daily) - 1))
+                        res.update(se=se, t=m / se, p=side_p(m / se, len(daily) - 1, h["direction"]),
+                                   ci=[m - q * se, m + q * se])
+                    res["hac_lag"] = lag
+                    res["mean_names"] = float(good["n"].mean())
+                members.append(_member(h, k, res, {"unit": "IC" if col == "ic" else "getiri",
+                                                   "excluded": dict(Counter(g.loc[g["status"] != "", "status"])),
+                                                   "n_in": len(g)}))
+    # --- kararlar: asgari ornek kapisi, sonra aile icinde Holm ----------------------------------
+    hyp = {h["id"]: h for h in plan["hypotheses"]}
+    for m in members:
+        h = hyp[m["hypothesis"]]
+        need_n = h["min_events"] if plan["signal_kind"] == "event" else 0
+        if m["n_days"] < h["min_days"] or m["n"] < need_n:
+            m["status"] = "insufficient_data"
+            m["p_used"] = None
+        elif m["p"] is None:
+            m["status"] = "not_computable"
+            m["p_used"] = None
+        else:
+            m["status"] = "tested"
+            m["p_used"] = m["p"]
+    for fam, f in plan["families"].items():
+        idx = [i for i, m in enumerate(members) if m["family"] == fam]
+        raw = [members[i]["p_used"] for i in idx]
+        adj = holm(raw) if f.get("adjust", "holm") == "holm" else [1.0 if p is None else p for p in raw]
+        for i, a in zip(idx, adj):
+            m = members[i]
+            m["p_adj"] = a if m["status"] == "tested" else None
+            m["alpha"] = f["alpha"]
+            if m["status"] == "tested":
+                m["decision"] = "reject" if a <= f["alpha"] else "no_reject"
+            else:
+                m["decision"] = m["status"]
+            me = hyp[m["hypothesis"]].get("min_effect")
+            if m["decision"] == "reject" and me is not None and abs(m["effect"]) < me:
+                m["decision"] = "reject_below_min_effect"
+    out = {"members": members, "any_reject": any(m["decision"].startswith("reject") for m in members)}
+    if light:
+        return out
+    r = loc["reason"]
+    flow = {"rows_valid": int(len(loc)), "located": int((r == "").sum()),
+            "excluded_at_location": dict(Counter(r[r != ""]))}
+    out["flow"] = flow
+    if plan["signal_kind"] == "score":
+        out["staleness"] = staleness(sig)
+    else:
+        out["event_types"] = dict(Counter(loc["event_type"]))
+    return out
+
+
+def _headline(members: list[dict]) -> str:
+    prim = [m for m in members if m["primary"]]
+    if any(m["decision"] == "reject" for m in prim):
+        return "confirmed"
+    if prim and all(m["decision"] == "insufficient_data" for m in prim):
+        return "insufficient_data"
+    if any(m["decision"] in {"not_computable", "insufficient_data"} for m in prim):
+        return "partly_insufficient"
+    return "not_confirmed"
+
+
+def run(*, lock_path=None, plan_path=None, signals, prices, exploratory: bool = False,
+        synthetic: bool = False, audit: dict | None = None) -> dict:
+    """Dosyalardan tam calistirma. Kilit denetimi basarisizsa sonuc uretmez; ``blocked``
+    durumunda bir sonuc nesnesi dondurur (rapor kirmizi uyariyla yazilir)."""
+    import json
+
+    from .contracts import validate_plan
+    meta = {"svk_version": __version__, "schema_version": SCHEMA_VERSION,
+            "python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__,
+            "data_label": "SENTETİK" if synthetic else "GERÇEK",
+            "signals_sha256": sha256_file(signals), "prices_sha256": sha256_file(prices),
+            "signals_name": Path(signals).name, "prices_name": Path(prices).name}
+    if exploratory:
+        plan = validate_plan(json.loads(Path(plan_path).read_text(encoding="utf-8")))
+        lock = {"state": "exploratory", "plan_id": plan["plan_id"]}
+    else:
+        try:
+            plan, info = load_lock(lock_path, plan_path)
+            lock = {"state": "locked", **info}
+        except LockError as e:
+            return {"status": "blocked", "meta": meta, "decision": "blocked",
+                    "lock": {"state": "blocked", "code": e.code, "message": str(e), **e.detail}}
+    panel, pq = load_prices(prices, plan)
+    sig, sq = load_signals(signals, plan)
+    res = analyze(plan, panel, sig)
+    res.update(status="completed", meta=meta, lock=lock, plan=plan,
+               quality={"prices": pq, "signals": sq}, decision=_headline(res["members"]))
+    if exploratory:
+        res["decision"] = "exploratory_" + res["decision"]
+    if audit is not None:
+        res["audit"] = audit
+    return res

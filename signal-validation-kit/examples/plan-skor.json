@@ -1,0 +1,46 @@
+{
+ "schema_version": "0.1-taslak",
+ "plan_id": "demo-score-v1",
+ "owner": "ornek-analist",
+ "timezone": "Europe/Istanbul",
+ "signal_kind": "score",
+ "bar_minutes": 1440,
+ "session": {
+  "open": "10:00",
+  "close": "18:00"
+ },
+ "families": {
+  "A": {
+   "alpha": 0.05,
+   "adjust": "holm"
+  }
+ },
+ "hypotheses": [
+  {
+   "id": "H1",
+   "signal_id": "demo",
+   "target": "ic",
+   "horizons": [
+    1,
+    5
+   ],
+   "primary": 1,
+   "direction": "positive",
+   "family": "A",
+   "min_days": 20
+  },
+  {
+   "id": "H2",
+   "signal_id": "demo",
+   "target": "quantile_spread",
+   "horizons": [
+    1
+   ],
+   "primary": 1,
+   "direction": "positive",
+   "family": "A",
+   "min_days": 20
+  }
+ ],
+ "notes": "Ornek taslak. Kurum onayi degildir."
+}

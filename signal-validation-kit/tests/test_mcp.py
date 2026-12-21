@@ -1,0 +1,112 @@
+"""MCP: gercek bir stdio istemcisiyle komut satiri esligi, reddedilen istekler, veri siniri."""
+
+import asyncio
+import json
+import sys
+
+import pytest
+
+pytest.importorskip("mcp")
+
+from svk.mcp_server import ToolRefusal, Workspace, do_run, do_summary, do_validate  # noqa: E402
+
+
+@pytest.fixture
+def ws_dir(demo, tmp_path):
+    out, res = demo
+    cfg = {"root": str(out), "runs_dir": "runs",
+           "datasets": {"demo-anomali": {"signals": "events.csv", "prices": "bars.csv", "synthetic": True},
+                        "kacak": {"signals": "../../etc/passwd", "prices": "bars.csv"}},
+           "locks": {"demo-anomaly-v1": "locks/demo-anomaly-v1.lock"}}
+    path = tmp_path / "local.json"
+    path.write_text(json.dumps(cfg), encoding="utf-8")
+    return path, out, res
+
+
+def _call_all(config, calls):
+    from mcp import Client, StdioServerParameters
+
+    async def go():
+        params = StdioServerParameters(command=sys.executable, args=["-m", "svk.cli", "mcp", "--config", str(config)])
+        out = []
+        async with Client(params) as c:
+            names = [t.name for t in (await c.list_tools()).tools]
+            for name, args in calls:
+                if name == "_wait":
+                    for _ in range(300):
+                        st = (await c.call_tool("get_run_status", {"run_id": out[-1]["run_id"]})).structured_content
+                        if st["status"] not in ("queued", "running"):
+                            break
+                        await asyncio.sleep(0.1)
+                    out.append(st)
+                elif name == "_summary":
+                    out.append((await c.call_tool("get_report_summary", {"run_id": out[-1]["run_id"]})).structured_content)
+                else:
+                    out.append((await c.call_tool(name, args)).structured_content)
+        return names, out
+    return asyncio.run(go())
+
+
+def test_stdio_client_matches_cli(ws_dir):
+    """Ek MCP kosulu: ayni girdiyle komut satiri ve gercek MCP istemcisi ayni kararlari, ornek
+    sayilarini ve sayisal alanlari verir."""
+    config, out, res = ws_dir
+    ids = {"dataset_id": "demo-anomali", "lock_id": "demo-anomaly-v1"}
+    names, r = _call_all(config, [("server_info", {}), ("validate_inputs", ids), ("run_validation", ids),
+                                  ("_wait", {}), ("_summary", {}), ("run_validation", ids)])
+    assert names == ["server_info", "validate_inputs", "run_validation", "get_run_status", "get_report_summary"]
+    info, val, start, done, summary, again = r
+    assert info["datasets"] == ["demo-anomali", "kacak"] and val["ok"] and val["located"] == res["flow"]["located"]
+    assert done["status"] == "completed" and summary["decision"] == res["decision"]
+    assert len(summary["hypotheses"]) == len(res["members"])
+    for h, m in zip(summary["hypotheses"], res["members"]):
+        assert (h["id"], h["horizon_bars"], h["n"], h["eligible_days"], h["decision"]) == (
+            m["hypothesis"], m["horizon"], m["n"], m["n_days"], m["decision"])
+        assert h["effect"] == m["effect"] and h["p_adjusted"] == m["p_adj"]
+    assert again == {"run_id": start["run_id"], "status": "completed", "reused": True, "error_code": None}
+    # yanitlarda yol, ham satir ya da HTML yok
+    blob = json.dumps(r, ensure_ascii=False)
+    assert str(out) not in blob and "<html" not in blob and "S01" not in blob
+    assert (out / "runs" / start["run_id"] / "report.html").is_file()
+
+
+def test_refusals(ws_dir):
+    config, out, _ = ws_dir
+    ws = Workspace(config)
+    for ds, lk, code in [("baska-calisma", "demo-anomaly-v1", "UNKNOWN_DATASET"),
+                         ("demo-anomali", "yok", "UNKNOWN_LOCK"),
+                         ("../../etc/passwd", "demo-anomaly-v1", "INVALID_DATASET_ID"),
+                         ("demo-anomali", "locks/x.lock", "INVALID_LOCK_ID"),
+                         ("demo-anomali; rm -rf /", "demo-anomaly-v1", "INVALID_DATASET_ID"),
+                         ("kacak", "demo-anomaly-v1", "OUTSIDE_ROOT")]:
+        with pytest.raises(ToolRefusal) as e:
+            do_run(ws, ds, lk)
+        assert e.value.code == code
+    with pytest.raises(ToolRefusal) as e:
+        do_summary(ws, "../runs")
+    assert e.value.code == "INVALID_RUN_ID"
+    with pytest.raises(ToolRefusal) as e:
+        do_summary(ws, "r0000000000000000")
+    assert e.value.code == "UNKNOWN_RUN"
+
+
+def test_broken_lock_is_blocked_not_run(ws_dir):
+    config, out, _ = ws_dir
+    lock = out / "locks" / "demo-anomaly-v1.lock"
+    obj = json.loads(lock.read_text(encoding="utf-8"))
+    obj["plan"]["hypotheses"][0]["horizons"] = [3, 6, 9]
+    lock.write_text(json.dumps(obj), encoding="utf-8")
+    ws = Workspace(config)
+    assert do_validate(ws, "demo-anomali", "demo-anomaly-v1") == {
+        "ok": False, "lock_state": "blocked", "error_code": "LOCK_TAMPERED"}
+    r = do_run(ws, "demo-anomali", "demo-anomaly-v1", wait=True)
+    assert r["status"] == "blocked"
+    s = do_summary(ws, r["run_id"])
+    assert s["decision"] == "blocked" and s["error_code"] == "LOCK_TAMPERED" and "hypotheses" not in s
+
+
+def test_server_has_no_tool_that_writes_plans_or_locks(ws_dir):
+    from svk.mcp_server import build_server
+    server, _ = build_server(ws_dir[0])
+    names = {t.name for t in asyncio.run(server.list_tools())}
+    assert names == {"server_info", "validate_inputs", "run_validation", "get_run_status", "get_report_summary"}

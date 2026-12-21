@@ -1,0 +1,134 @@
+"""Plan (hipotez dosyasi) sozlesmesi: izinli alanlar, izinli degerler, dogrulama.
+
+Plan yalnizca veri tasir. Icinden kod calistirilmaz; her secenek asagidaki sabit listelerden
+secilir. Bilinmeyen alan hata sayilir, boylece yazim hatasi sessizce varsayilana dusmez.
+"""
+
+from __future__ import annotations
+
+from . import SCHEMA_VERSION
+
+
+class PlanError(ValueError):
+    """Plan semaya uymuyor."""
+
+
+EVENT_TARGETS = {"car", "abs_car_vs_control", "parkinson_delta_vs_control"}
+SCORE_TARGETS = {"ic", "quantile_spread"}
+DIRECTIONS = {"positive", "negative", "two_sided"}
+ENTRY_RULES = {"next_full_bar", "same_close"}
+CONTROL_MATCH = {"time_of_day", "pre_vol", "pre_vol_and_trigger_bar"}
+ADJUST = {"holm", "none"}
+
+_TOP = {
+    "schema_version", "plan_id", "owner", "timezone", "signal_kind", "bar_minutes", "session",
+    "benchmark_symbol", "entry", "universe", "data_cutoff", "hypotheses", "families",
+    "inference", "control", "overlap", "score", "simulation", "notes", "status",
+}
+_HYP = {
+    "id", "event_type", "signal_id", "target", "horizons", "primary", "direction", "family",
+    "min_days", "min_events", "min_effect", "higher_is", "text",
+}
+
+DEFAULTS = {
+    "entry": {"rule": "next_full_bar", "delay_seconds": 0},
+    "inference": {"method": "day_cluster_bootstrap_t", "n_resamples": 999, "block_days": 1,
+                  "seed": 1, "hac_lag": "horizon_minus_1", "hac_small_sample": True},
+    "control": {"match": "time_of_day", "lookback_days": 20, "min_controls": 5, "n_nearest": 5,
+                "slot_window": 12},
+    "overlap": {"rule": "first"},
+    "score": {"min_names": 5, "n_groups": 5},
+    "simulation": {"pilot_reps": 200, "final_reps": 2000, "pilot_seed": 101, "final_seed": 202},
+}
+
+
+def _req(d: dict, key: str, where: str):
+    if key not in d:
+        raise PlanError(f"{where}: zorunlu alan eksik: {key}")
+    return d[key]
+
+
+def validate_plan(plan: dict) -> dict:
+    """Plani dogrular ve varsayilanlari doldurulmus bir kopyasini dondurur."""
+    if not isinstance(plan, dict):
+        raise PlanError("plan bir JSON nesnesi olmali")
+    extra = set(plan) - _TOP
+    if extra:
+        raise PlanError(f"plan: bilinmeyen alan(lar): {sorted(extra)}")
+    if _req(plan, "schema_version", "plan") != SCHEMA_VERSION:
+        raise PlanError(f"schema_version {SCHEMA_VERSION} olmali")
+    p = dict(plan)
+    for k in ("plan_id", "owner", "timezone"):
+        if not isinstance(_req(p, k, "plan"), str) or not p[k]:
+            raise PlanError(f"plan.{k} bos olmayan metin olmali")
+    kind = _req(p, "signal_kind", "plan")
+    if kind not in {"event", "score"}:
+        raise PlanError("signal_kind 'event' ya da 'score' olmali")
+    bm = _req(p, "bar_minutes", "plan")
+    if not isinstance(bm, int) or bm <= 0 or bm > 1440:
+        raise PlanError("bar_minutes 1..1440 arasi tam sayi olmali (gunluk = 1440)")
+    ses = _req(p, "session", "plan")
+    for k in ("open", "close"):
+        hh, mm = (int(x) for x in str(_req(ses, k, "session")).split(":"))
+        if not (0 <= hh < 24 and 0 <= mm < 60):
+            raise PlanError(f"session.{k} SS:DD olmali")
+    for k, dflt in DEFAULTS.items():
+        merged = dict(dflt)
+        given = p.get(k) or {}
+        bad = set(given) - set(dflt)
+        if bad:
+            raise PlanError(f"plan.{k}: bilinmeyen alan(lar): {sorted(bad)}")
+        merged.update(given)
+        p[k] = merged
+    if p["entry"]["rule"] not in ENTRY_RULES:
+        raise PlanError(f"entry.rule su degerlerden biri olmali: {sorted(ENTRY_RULES)}")
+    if p["entry"]["rule"] == "same_close" and bm != 1440:
+        raise PlanError("same_close yalnizca gunluk barlarda kullanilir")
+    if p["control"]["n_nearest"] < p["control"]["min_controls"]:
+        raise PlanError("control.n_nearest, min_controls degerinden kucuk olamaz")
+    if p["control"]["match"] not in CONTROL_MATCH:
+        raise PlanError(f"control.match su degerlerden biri olmali: {sorted(CONTROL_MATCH)}")
+    fams = _req(p, "families", "plan")
+    for name, f in fams.items():
+        a = _req(f, "alpha", f"families.{name}")
+        if not (0 < a < 1):
+            raise PlanError("alpha 0 ile 1 arasinda olmali")
+        if f.get("adjust", "holm") not in ADJUST:
+            raise PlanError("adjust 'holm' ya da 'none' olmali")
+    hyps = _req(p, "hypotheses", "plan")
+    if not hyps:
+        raise PlanError("en az bir hipotez gerekli")
+    seen = set()
+    out = []
+    for h in hyps:
+        bad = set(h) - _HYP
+        if bad:
+            raise PlanError(f"hipotez: bilinmeyen alan(lar): {sorted(bad)}")
+        h = dict(h)
+        hid = _req(h, "id", "hipotez")
+        if hid in seen:
+            raise PlanError(f"hipotez kimligi yineleniyor: {hid}")
+        seen.add(hid)
+        tgt = _req(h, "target", hid)
+        allowed = EVENT_TARGETS if kind == "event" else SCORE_TARGETS
+        if tgt not in allowed:
+            raise PlanError(f"{hid}: target su degerlerden biri olmali: {sorted(allowed)}")
+        if kind == "event":
+            _req(h, "event_type", hid)
+        hz = _req(h, "horizons", hid)
+        if not hz or any((not isinstance(x, int)) or x <= 0 for x in hz):
+            raise PlanError(f"{hid}: horizons pozitif tam sayi (bar adedi) listesi olmali")
+        if _req(h, "primary", hid) not in hz:
+            raise PlanError(f"{hid}: primary, horizons icinde olmali")
+        if _req(h, "direction", hid) not in DIRECTIONS:
+            raise PlanError(f"{hid}: direction su degerlerden biri olmali: {sorted(DIRECTIONS)}")
+        if _req(h, "family", hid) not in fams:
+            raise PlanError(f"{hid}: family tanimli degil")
+        h.setdefault("min_days", 20)
+        h.setdefault("min_events", 30)
+        out.append(h)
+    p["hypotheses"] = out
+    needs_bench = kind == "event" and any(h["target"] in {"car", "abs_car_vs_control"} for h in out)
+    if needs_bench and not p.get("benchmark_symbol"):
+        raise PlanError("car hedefleri icin benchmark_symbol zorunlu")
+    return p

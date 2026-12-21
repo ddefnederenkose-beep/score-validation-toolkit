@@ -1,0 +1,198 @@
+"""Komut satiri arayuzu.
+
+Cikis kodlari: 0 tamam, 1 girdi ya da plan hatasi, 2 kilit denetimi basarisiz (rapor yine yazilir).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import SCHEMA_VERSION, __version__
+from .contracts import PlanError, validate_plan
+from .io import InputError
+from .lock import LockError, create_lock, load_lock
+
+DEMO_PLANS = {
+    "anomaly": {
+        "schema_version": SCHEMA_VERSION, "plan_id": "demo-anomaly-v1", "owner": "ornek-analist",
+        "timezone": "Europe/Istanbul", "signal_kind": "event", "bar_minutes": 5,
+        "session": {"open": "10:00", "close": "18:00"}, "benchmark_symbol": "INDEX",
+        "families": {"A": {"alpha": 0.05, "adjust": "holm"}},
+        "hypotheses": [{
+            "id": "H1", "event_type": "anomaly", "target": "parkinson_delta_vs_control",
+            "horizons": [3, 6, 12], "primary": 6, "direction": "positive", "family": "A",
+            "min_days": 20, "min_events": 30,
+            "text": "Alarmdan sonraki 30 dakikada oynaklik, eslesmis kontrol pencerelerine gore artar."}],
+        "notes": "Ornek taslak. Kurum onayi degildir.",
+    },
+    "score": {
+        "schema_version": SCHEMA_VERSION, "plan_id": "demo-score-v1", "owner": "ornek-analist",
+        "timezone": "Europe/Istanbul", "signal_kind": "score", "bar_minutes": 1440,
+        "session": {"open": "10:00", "close": "18:00"},
+        "families": {"A": {"alpha": 0.05, "adjust": "holm"}},
+        "hypotheses": [{"id": "H1", "signal_id": "demo", "target": "ic", "horizons": [1, 5],
+                        "primary": 1, "direction": "positive", "family": "A", "min_days": 20},
+                       {"id": "H2", "signal_id": "demo", "target": "quantile_spread", "horizons": [1],
+                        "primary": 1, "direction": "positive", "family": "A", "min_days": 20}],
+        "notes": "Ornek taslak. Kurum onayi degildir.",
+    },
+}
+DEMO_WORLDS = {"anomaly": {"vol_effect": 0.3, "n_days": 40},
+               "score": {"kind": "score", "n_symbols": 30, "n_days": 60, "score_ic": 0.15}}
+
+
+def default_audit(plan: dict, reps: int, seed: int, with_power: bool = True) -> dict:
+    """Planin sinyal turune uyan etkisiz dunyalarda yanlis pozitif orani ve guc egrisi."""
+    from .simulation import fpr_audit, power_curve
+    if plan["signal_kind"] == "event":
+        nulls = {"Rastgele zamanlı alarm": {},
+                 "Fiyat hareketiyle tetiklenen alarm": {"alarm": "triggered", "trigger_mult": 3.5}}
+        notes = {"Fiyat hareketiyle tetiklenen alarm":
+                 "Alarmın, fiyatın zaten gösterdiği hareketin ötesinde bilgisi yoktur. Bu dünyada "
+                 "doğrulama çıkması, yöntemin alarmı değil oynaklığın kalıcılığını ölçtüğünü gösterir."}
+        base, param, vals = {}, "vol_effect", [0.05, 0.1, 0.2, 0.3]
+    else:
+        base = {"kind": "score", "n_symbols": 30, "n_days": 60}
+        nulls = {"Bilgisiz, kalıcı skor": dict(base)}
+        notes, param, vals = {}, "score_ic", [0.03, 0.06, 0.1, 0.15]
+    a = {"label": f"{reps}", "reps": reps, "seed": seed, "notes": notes,
+         "null_worlds": {n: fpr_audit(plan, w, reps, seed) for n, w in nulls.items()}}
+    if with_power:
+        a["power"] = power_curve(plan, base, param, vals, [30, 60], max(50, reps // 2), seed + 1)
+    return a
+
+
+def _write_report(res: dict, out: Path) -> None:
+    from .report import render
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(render(res), encoding="utf-8")
+
+
+def cmd_demo(a) -> int:
+    from .runner import run
+    from .synth import make_world, write_csv
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    plan_path = out / "plan.json"
+    plan_path.write_text(json.dumps(DEMO_PLANS[a.case], ensure_ascii=False, indent=1), encoding="utf-8")
+    lock = create_lock(plan_path, out / "locks", approver="ornek")
+    plan = validate_plan(DEMO_PLANS[a.case])
+    panel, sig, _ = make_world(plan, DEMO_WORLDS[a.case], a.seed)
+    sp, pp = write_csv(panel, sig, plan, out, plan["signal_kind"])
+    audit = default_audit(plan, a.audit_reps, plan["simulation"]["pilot_seed"]) if a.audit_reps else None
+    res = run(lock_path=lock, signals=sp, prices=pp, synthetic=True, audit=audit)
+    (out / "result.json").write_text(json.dumps(res, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    _write_report(res, out / "report.html")
+    print(f"tamam: {out / 'report.html'}  karar: {res['decision']}")
+    return 0
+
+
+def cmd_lock(a) -> int:
+    p = create_lock(a.plan, a.out, approver=a.approver)
+    plan, info = load_lock(p)
+    print(f"kilit: {p}\nplan_sha256: {info['plan_sha256']}\nkilit zamani (UTC): {info['locked_at_utc']}")
+    print("Bu dosyayi ve ledger.jsonl dosyasini veriyi acmadan once kurumun surum gecmisine ekleyin.")
+    return 0
+
+
+def cmd_verify(a) -> int:
+    plan, info = load_lock(a.lock, a.plan)
+    print(f"gecerli: {info['plan_id']}  {info['plan_sha256']}  defter: {info['ledger']}")
+    return 0
+
+
+def cmd_run(a) -> int:
+    from .runner import run
+    audit = json.loads(Path(a.audit).read_text(encoding="utf-8")) if a.audit else None
+    res = run(lock_path=a.lock, plan_path=a.plan, signals=a.signals, prices=a.prices,
+              exploratory=a.exploratory, synthetic=a.synthetic, audit=audit)
+    _write_report(res, Path(a.out))
+    if a.json:
+        Path(a.json).write_text(json.dumps(res, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    if res["status"] == "blocked":
+        print(f"ENGELLENDI [{res['lock']['code']}]: {res['lock']['message']}. Uyari raporu: {a.out}", file=sys.stderr)
+        return 2
+    print(f"tamam: {a.out}  karar: {res['decision']}")
+    return 0
+
+
+def cmd_audit(a) -> int:
+    plan, _ = load_lock(a.lock)
+    sim = plan["simulation"]
+    reps = a.reps or (sim["final_reps"] if a.final else sim["pilot_reps"])
+    seed = sim["final_seed"] if a.final else sim["pilot_seed"]
+    audit = default_audit(plan, reps, seed, not a.no_power)
+    audit["label"] = f"{reps} ({'nihai' if a.final else 'pilot'} tohum {seed})"
+    Path(a.out).write_text(json.dumps(audit, ensure_ascii=False, indent=1), encoding="utf-8")
+    for n, w in audit["null_worlds"].items():
+        for f, r in w["families"].items():
+            print(f"{n} / aile {f}: {r['false_rejects']}/{w['reps']} = {r['rate']:.3f}  [{r['ci'][0]:.3f}, {r['ci'][1]:.3f}]  {r['verdict']}")
+    return 0
+
+
+def cmd_mcp(a) -> int:
+    from .mcp_server import serve
+    serve(a.config)
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="svk", description="Sinyal dogrulama kiti")
+    ap.add_argument("--version", action="version", version=f"svk {__version__} (sema {SCHEMA_VERSION})")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("demo", help="sentetik ornek uretir, kilitler, calistirir")
+    s.add_argument("--case", choices=sorted(DEMO_PLANS), default="anomaly")
+    s.add_argument("--out", required=True)
+    s.add_argument("--seed", type=int, default=7)
+    s.add_argument("--audit-reps", type=int, default=0)
+    s.set_defaults(fn=cmd_demo)
+    s = sub.add_parser("lock", help="plani kilitler")
+    s.add_argument("--plan", required=True)
+    s.add_argument("--out", required=True)
+    s.add_argument("--approver", default="")
+    s.set_defaults(fn=cmd_lock)
+    s = sub.add_parser("verify", help="kilidi (ve istenirse plan dosyasini) denetler")
+    s.add_argument("--lock", required=True)
+    s.add_argument("--plan")
+    s.set_defaults(fn=cmd_verify)
+    s = sub.add_parser("run", help="analizi calistirir ve HTML rapor yazar")
+    s.add_argument("--lock")
+    s.add_argument("--plan")
+    s.add_argument("--signals", required=True)
+    s.add_argument("--prices", required=True)
+    s.add_argument("--out", required=True)
+    s.add_argument("--json")
+    s.add_argument("--audit")
+    s.add_argument("--exploratory", action="store_true")
+    s.add_argument("--synthetic", action="store_true")
+    s.set_defaults(fn=cmd_run)
+    s = sub.add_parser("audit", help="yontem denetimi: yanlis pozitif orani ve guc egrisi")
+    s.add_argument("--lock", required=True)
+    s.add_argument("--out", required=True)
+    s.add_argument("--reps", type=int)
+    s.add_argument("--final", action="store_true")
+    s.add_argument("--no-power", action="store_true")
+    s.set_defaults(fn=cmd_audit)
+    s = sub.add_parser("mcp", help="yerel MCP sunucusunu (stdio) baslatir")
+    s.add_argument("--config", required=True)
+    s.set_defaults(fn=cmd_mcp)
+    a = ap.parse_args(argv)
+    if a.cmd == "run" and not a.exploratory and not a.lock:
+        ap.error("--lock gerekli (kilitsiz calistirma icin --plan ile --exploratory)")
+    if a.cmd == "run" and a.exploratory and not a.plan:
+        ap.error("--exploratory icin --plan gerekli")
+    try:
+        return a.fn(a)
+    except LockError as e:
+        print(f"KILIT HATASI [{e.code}]: {e}", file=sys.stderr)
+        return 2
+    except (PlanError, InputError, FileNotFoundError, json.JSONDecodeError) as e:
+        print(f"HATA: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
