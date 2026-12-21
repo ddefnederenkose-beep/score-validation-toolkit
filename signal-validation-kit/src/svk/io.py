@@ -204,6 +204,15 @@ def load_signals(path: str | Path, plan: dict) -> tuple[pd.DataFrame, dict]:
         q["outside_universe"] = int((~inu).sum())
         out = out[inu]
     q["rows_valid"] = len(out)
+    q["n_symbols"] = int(out["symbol"].nunique())
+    q["first_signal"] = str(out["ts"].min()) if len(out) else None
+    q["last_signal"] = str(out["ts"].max()) if len(out) else None
+    q["n_days"] = int(out["ts"].dt.tz_localize(None).dt.normalize().nunique()) if len(out) else 0
+    if kind == "event":
+        q["by_type"] = {str(k): int(v) for k, v in out["event_type"].value_counts().items()}
+        q["with_direction"] = int(out["direction"].isin([1, -1]).sum())
+    else:
+        q["by_type"] = {str(k) or "(adsız)": int(v) for k, v in out["signal_id"].value_counts().items()}
     return out.sort_values(["ts", "symbol"]).reset_index(drop=True), q
 
 

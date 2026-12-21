@@ -24,6 +24,7 @@ _TOP = {
     "schema_version", "plan_id", "owner", "timezone", "signal_kind", "bar_minutes", "session",
     "benchmark_symbol", "entry", "universe", "data_cutoff", "hypotheses", "families",
     "inference", "control", "overlap", "score", "simulation", "notes", "status",
+    "signal_name", "signal_description",
 }
 _HYP = {
     "id", "event_type", "signal_id", "target", "horizons", "primary", "direction", "family",

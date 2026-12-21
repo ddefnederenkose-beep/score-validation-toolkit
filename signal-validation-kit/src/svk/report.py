@@ -201,6 +201,34 @@ def render(res: dict) -> str:
     plan = res["plan"]
     if lock["state"] == "exploratory":
         p.append('<div class="box wait"><b>Bu çalıştırma keşif amaçlıdır.</b> Plan kilitlenmeden çalıştırıldı; sonuçlar doğrulayıcı kanıt sayılmaz.</div>')
+    # test edilen sinyal
+    sq0, ev = res["quality"]["signals"], plan["signal_kind"] == "event"
+    bar0 = "gün" if plan["bar_minutes"] == 1440 else f'{plan["bar_minutes"]} dakikalık bar'
+    p.append("<h2>Test edilen sinyal</h2>")
+    if plan.get("signal_description"):
+        p.append(f'<p>{E(plan["signal_description"])}</p>')
+    else:
+        p.append('<p class="mut">Planda sinyal açıklaması verilmemiş (<code>signal_description</code>).</p>')
+    kind_txt = ("Olay: belirli bir anda, belirli bir hisse için oluşan tekil kayıt (örneğin bir alarm). "
+                "Her olayın ardından gelen fiyat penceresine bakılır." if ev else
+                "Sürekli skor: her kesitte hisse başına bir değer. Aynı andaki hisseler skora göre "
+                "sıralanır ve bu sıralamanın sonraki getiriyi sıralayıp sıralamadığına bakılır.")
+    types = ", ".join(f"{k} ({v})" for k, v in sorted(sq0.get("by_type", {}).items())) or "–"
+    rows0 = [["Ad", plan.get("signal_name", "–")], ["Tür", kind_txt],
+             ["Olay türleri (adet)" if ev else "Skor kimlikleri (satır)", types],
+             ["Geçerli kayıt", sq0["rows_valid"]], ["Hisse sayısı", sq0.get("n_symbols", "–")],
+             ["Kayıt olan gün sayısı", sq0.get("n_days", "–")],
+             ["İlk ve son kayıt", f'{sq0.get("first_signal", "–")} → {sq0.get("last_signal", "–")}'],
+             ["Fiyatla eşleştirme", f'Giriş, kaydın kullanılabilir olduğu andan sonraki ilk tam {bar0}dır.'
+              if plan["entry"]["rule"] == "next_full_bar" else "Giriş, kaydın gününün kapanış fiyatıdır."]]
+    if ev:
+        rows0.insert(3, ["Yön bilgisi olan olay", f'{sq0.get("with_direction", 0)} / {sq0["rows_valid"]}'])
+    p.append(_table(["Alan", "Değer"], rows0))
+    p.append("<h3>Bu sinyal için sınanan iddialar</h3><ul>" + "".join(
+        f'<li><b>{E(h["id"])}:</b> {E(h.get("text") or TARGET[h["target"]])}'
+        f' <span class="mut">(ölçü: {E(TARGET[h["target"]])}; ana ufuk {h["primary"]} bar; yön {DIR[h["direction"]]})</span></li>'
+        for h in plan["hypotheses"]) + "</ul>")
+    p.append('<p class="mut">Sinyalin nasıl üretildiği bu aracın bilgisi dışındadır; buradaki açıklama planı yazan kişinin beyanıdır.</p>')
     # plan ozeti
     p.append("<h2>Kilitli plan</h2>")
     bar = "günlük" if plan["bar_minutes"] == 1440 else f'{plan["bar_minutes"]} dakika'

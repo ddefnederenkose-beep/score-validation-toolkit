@@ -1,8 +1,8 @@
 {
  "plan_id": "demo-anomaly-v1",
- "plan_sha256": "a357782b5d577af418ac541132bd9c4daaa877fe896f9c137305d6a2ad4d2a8e",
- "source_sha256": "7a2f0653523ca6939f253ee5db00467575a6dab70d815f13a87fe2f45c5b181e",
- "locked_at_utc": "2026-12-21T16:03:14Z",
+ "plan_sha256": "702b74ce9875820500e4868f35db0aab8d20e3c45da9d84f2db1c3151410605a",
+ "source_sha256": "0d768f60e746ac9e8d9c74591e13eb4e04512e61c4644b0379b6bc2ea966f5ee",
+ "locked_at_utc": "2026-12-21T19:15:12Z",
  "svk_version": "0.1.0a1",
  "approver": "ornek",
  "plan": {
@@ -17,6 +17,8 @@
    "close": "18:00"
   },
   "benchmark_symbol": "INDEX",
+  "signal_name": "Sentetik anomali alarmı",
+  "signal_description": "Kurgusal bir alarm. Rastgele bir anda, tek bir hisse için çalar. Her kayıtta bir yön alanı vardır ama bu örnekteki hipotez yönü kullanmaz. Her alarmdan sonraki altı barda (30 dakika) hisseye özgü oynaklık bilerek yüzde 30 artırılmıştır. Gerçek bir sistemin çıktısı değildir.",
   "families": {
    "A": {
     "alpha": 0.05,
@@ -38,7 +40,7 @@
     "family": "A",
     "min_days": 20,
     "min_events": 30,
-    "text": "Alarmdan sonraki 30 dakikada oynaklik, eslesmis kontrol pencerelerine gore artar."
+    "text": "Alarmdan sonraki 30 dakikada oynaklık, aynı hissenin alarm olmayan geçmiş günlerdeki aynı saatine göre artar."
    }
   ],
   "notes": "Ornek taslak. Kurum onayi degildir."

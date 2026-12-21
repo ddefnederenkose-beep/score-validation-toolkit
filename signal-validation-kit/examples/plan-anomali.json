@@ -10,6 +10,8 @@
   "close": "18:00"
  },
  "benchmark_symbol": "INDEX",
+ "signal_name": "Sentetik anomali alarmı",
+ "signal_description": "Kurgusal bir alarm. Rastgele bir anda, tek bir hisse için çalar. Her kayıtta bir yön alanı vardır ama bu örnekteki hipotez yönü kullanmaz. Her alarmdan sonraki altı barda (30 dakika) hisseye özgü oynaklık bilerek yüzde 30 artırılmıştır. Gerçek bir sistemin çıktısı değildir.",
  "families": {
   "A": {
    "alpha": 0.05,
@@ -31,7 +33,7 @@
    "family": "A",
    "min_days": 20,
    "min_events": 30,
-   "text": "Alarmdan sonraki 30 dakikada oynaklik, eslesmis kontrol pencerelerine gore artar."
+   "text": "Alarmdan sonraki 30 dakikada oynaklık, aynı hissenin alarm olmayan geçmiş günlerdeki aynı saatine göre artar."
   }
  ],
  "notes": "Ornek taslak. Kurum onayi degildir."

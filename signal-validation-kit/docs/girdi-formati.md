@@ -83,6 +83,7 @@ Plan veriyi görmeden yazılır ve `svk lock` ile kilitlenir. Bilinmeyen alan ha
 |---|---|---|
 | `schema_version` | evet | `0.1-taslak` |
 | `plan_id`, `owner` | evet | Plan kimliği ve sorumlusu. Değişen plan yeni kimlik alır. |
+| `signal_name`, `signal_description` | hayır, önerilir | Sinyalin adı ve bir iki cümlelik açıklaması: ne zaman, ne için üretilir, yüksek değer ya da alarm ne anlama gelir. Raporun "Test edilen sinyal" bölümüne aynen yazılır. Kilide girer. |
 | `timezone` | evet | Ör. `Europe/Istanbul`. |
 | `signal_kind` | evet | `event` ya da `score`. |
 | `bar_minutes` | evet | Bar süresi. Günlük için `1440`. |

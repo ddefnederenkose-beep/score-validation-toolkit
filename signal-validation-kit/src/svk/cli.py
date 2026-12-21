@@ -20,23 +20,36 @@ DEMO_PLANS = {
         "schema_version": SCHEMA_VERSION, "plan_id": "demo-anomaly-v1", "owner": "ornek-analist",
         "timezone": "Europe/Istanbul", "signal_kind": "event", "bar_minutes": 5,
         "session": {"open": "10:00", "close": "18:00"}, "benchmark_symbol": "INDEX",
+        "signal_name": "Sentetik anomali alarmı",
+        "signal_description": "Kurgusal bir alarm. Rastgele bir anda, tek bir hisse için çalar. Her kayıtta bir yön "
+                              "alanı vardır ama bu örnekteki hipotez yönü kullanmaz. Her alarmdan sonraki altı barda (30 dakika) "
+                              "hisseye özgü oynaklık bilerek yüzde 30 artırılmıştır. Gerçek bir "
+                              "sistemin çıktısı değildir.",
         "families": {"A": {"alpha": 0.05, "adjust": "holm"}},
         "hypotheses": [{
             "id": "H1", "event_type": "anomaly", "target": "parkinson_delta_vs_control",
             "horizons": [3, 6, 12], "primary": 6, "direction": "positive", "family": "A",
             "min_days": 20, "min_events": 30,
-            "text": "Alarmdan sonraki 30 dakikada oynaklik, eslesmis kontrol pencerelerine gore artar."}],
+            "text": "Alarmdan sonraki 30 dakikada oynaklık, aynı hissenin alarm olmayan geçmiş günlerdeki aynı saatine göre artar."}],
         "notes": "Ornek taslak. Kurum onayi degildir.",
     },
     "score": {
         "schema_version": SCHEMA_VERSION, "plan_id": "demo-score-v1", "owner": "ornek-analist",
         "timezone": "Europe/Istanbul", "signal_kind": "score", "bar_minutes": 1440,
         "session": {"open": "10:00", "close": "18:00"},
+        "signal_name": "Sentetik günlük skor",
+        "signal_description": "Kurgusal bir skor. Her işlem günü kapanıştan hemen önce 30 hissenin "
+                              "her birine 0 ile 100 arasında bir değer verir; yüksek değer iyi "
+                              "anlamına gelir. Örnek veride skor, ertesi günün hisseye özgü "
+                              "getirisiyle bilerek ilişkilendirilmiştir (hedef IC yaklaşık 0,15). "
+                              "Gerçek bir sistemin çıktısı değildir.",
         "families": {"A": {"alpha": 0.05, "adjust": "holm"}},
         "hypotheses": [{"id": "H1", "signal_id": "demo", "target": "ic", "horizons": [1, 5],
-                        "primary": 1, "direction": "positive", "family": "A", "min_days": 20},
+                        "primary": 1, "direction": "positive", "family": "A", "min_days": 20,
+                        "text": "Skoru yüksek hisseler, sonraki günde skoru düşük hisselerden daha yüksek getiri sağlar (sıralama ilişkisi)."},
                        {"id": "H2", "signal_id": "demo", "target": "quantile_spread", "horizons": [1],
-                        "primary": 1, "direction": "positive", "family": "A", "min_days": 20}],
+                        "primary": 1, "direction": "positive", "family": "A", "min_days": 20,
+                        "text": "En yüksek skorlu beşte birlik dilimin ertesi gün getirisi, en düşük dilimden yüksektir."}],
         "notes": "Ornek taslak. Kurum onayi degildir.",
     },
 }

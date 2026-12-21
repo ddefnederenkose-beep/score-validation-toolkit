@@ -85,6 +85,10 @@ def test_report_is_single_offline_file(demo):
     for word in ("Doğrulandı", "Yöntem denetimi", "Veri kalitesi ve örneklem akışı", "SENTETİK VERİ", "KİLİTLİ PLAN"):
         assert word in html
     assert "<svg" in html and res["meta"]["signals_sha256"] in html
+    # test edilen sinyali aciklayan bolum: plandaki aciklama, tur, sayimlar ve sinanan iddia
+    assert "Test edilen sinyal" in html and "Sentetik anomali alarmı" in html
+    assert "Kurgusal bir alarm" in html and "anomaly (163)" in html
+    assert "Bu sinyal için sınanan iddialar" in html and "alarm olmayan geçmiş günlerdeki aynı saatine göre artar" in html
     assert "@media print" in html
 
 
