@@ -43,6 +43,17 @@ class Grid:
             self.ar_oc = self.r_oc - self.r_oc[bi][None]
             self.car_c, self.car_n = _cum(self.r_cc - self.r_cc[bi][None])
         self.busy = None
+        # basit tetik olcusu: barin araligi / onceki n barin ortalama araligi (ayni seans icinde)
+        n = plan["control"]["trigger_lookback_bars"]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            rng_ = np.log(panel.h / panel.l)
+            cr, nr = _cum(rng_)
+            ratio = np.full_like(rng_, np.nan)
+            if self.C > n:
+                prev = (cr[:, :, n:-1] - cr[:, :, :-n - 1]) / n
+                full = (nr[:, :, n:-1] - nr[:, :, :-n - 1]) == n
+                ratio[:, :, n:] = np.where(full & (prev > 0), rng_[:, :, n:] / prev, np.nan)
+        self.ratio = ratio
 
     def mark_events(self, loc: pd.DataFrame, kmax: int):
         """Herhangi bir olayin sinyal barindan en uzun hedef penceresinin sonuna kadar olan
@@ -175,7 +186,26 @@ def event_effects(grid: Grid, ev: pd.DataFrame, target: str, k: int, plan: dict)
                     reason = "NO_PRE_WINDOW"
                 else:
                     # kontrol adaylari: ayni sembol, ayni saat, yalnizca gecmis
-                    if p.daily:
+                    if ctl["match"] == "naive_trigger":
+                        # kontrol: ayni sembolde, gecmis gunlerde, alarm calmamis ama benzer
+                        # buyuklukte fiyat hareketi (basit tetik orani) yasanmis barlar
+                        r_e = grid.ratio[s, row, ca] if ce > ca else np.nan
+                        if p.daily or not np.isfinite(r_e) or r_e <= 0:
+                            c_rows = np.zeros(0, int)
+                            c_ca = c_ce = np.zeros(0, int)
+                        else:
+                            lo = max(0, row - L)
+                            rr = grid.ratio[s, lo:row, :]
+                            with np.errstate(invalid="ignore", divide="ignore"):
+                                d_ = np.abs(np.log(rr / r_e))
+                            ri, ci = np.nonzero(np.isfinite(d_) & (d_ <= np.log1p(ctl["caliper"])))
+                            c_rows, c_ca = ri + lo, ci
+                            c_ce = c_ca + (ce - ca)
+                            trig_dist = d_[ri, ci]
+                        keep = (c_ca - k >= 0) & (c_ce + k <= grid.C)
+                        if len(c_rows):
+                            trig_dist = trig_dist[keep]
+                    elif p.daily:
                         sh = np.arange(1, L + 1)
                         c_rows, c_ca, c_ce = np.zeros(L, int), ca - sh, ce - sh
                         keep = c_ca - k >= 0
@@ -198,7 +228,13 @@ def event_effects(grid: Grid, ev: pd.DataFrame, target: str, k: int, plan: dict)
                         else:
                             cval = np.abs(grid.car(s, c_rows, c_ce, k))
                         ok &= np.isfinite(cval)
-                        if ctl["match"] != "time_of_day":
+                        if ctl["match"] == "naive_trigger":
+                            if ok.sum() >= need:
+                                order = np.argsort(np.where(ok, trig_dist, np.inf), kind="stable")[:nn]
+                                sel = np.zeros(len(ok), bool)
+                                sel[order] = True
+                                ok &= sel
+                        elif ctl["match"] != "time_of_day":
                             eps = 1e-12
                             dist = (np.log(cpre + eps) - np.log(pre[0] + eps)) ** 2
                             ok &= np.isfinite(cpre) & np.isfinite(pre[0])

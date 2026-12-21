@@ -35,9 +35,22 @@ göre, yakın saatleri de kapsayan geniş aday havuzuyla eşleştirmek de çözm
 pencere neredeyse yoktur.
 
 Öneri: Matriks'e alarmın kuralının fiyat hareketinden türeyip türemediği sorulmalı. Türüyorsa
-hipotez "alarm, aynı veriden kurulabilecek basit bir tetikten daha iyi mi" biçimine çevrilmeli ve
-kontrol olarak o basit tetiğin çaldığı, alarmın çalmadığı pencereler kullanılmalı. Bu sürümde rapor
-bu durumu "Yöntem sınırları" ve yöntem denetimi bölümlerinde açıkça yazıyor.
+hipotez "alarm, aynı veriden kurulabilecek basit bir tetikten daha iyi mi" biçimine çevrilmeli.
+
+İlk adım atıldı: `control.match: "naive_trigger"` seçeneği kontrol olarak, aynı hissede geçmiş
+günlerde alarm çalmamış ama benzer büyüklükte hareket yaşanmış barları kullanır (hareketin ölçüsü:
+barın aralığı bölü önceki altı barın ortalama aralığı, ±%25 içinde). Ölçüm (80 gün, 12 hisse):
+
+- Etkisiz, tetiklenen alarm dünyasında yanlış pozitif %100'den **%31,2'ye** indi (312/1.000;
+  aralık %28,3–%34,2). Hâlâ eşiğin çok üstünde; sorun çözülmedi, küçüldü.
+- Rastgele zamanlı alarmda oran %5,8 (58/1.000; aralık %4,4–%7,4).
+- Tetiklenen alarma gerçek etki gömüldüğünde güç: %10 artışta %76, %20 artışta %98 (200 tekrar).
+- Kontrolü ayrıca olay öncesi oynaklığa göre eşleştirmek sonucu kötüleştirdi (125/300 = %41,7) ve
+  benimsenmedi.
+
+Kalan fark büyük olasılıkla alarmın günün *ilk* tetiği, kontrollerin ise sonraki tetikler
+olmasından geliyor. Gerçek alarmın kuralı bilinmeden bu daha ileri götürülemez. Rapor bu sınırı
+"Yöntem sınırları" ve yöntem denetimi bölümlerinde açıkça yazıyor.
 
 ### 2. Yanlış pozitif kabul kuralı, doğru çalışan bir yöntemi yarı yarıya reddeder
 
@@ -49,15 +62,21 @@ Plan kuralına göre kaldı, istatistiksel olarak %5'ten ayırt edilemiyor.
 Öneri: "aralığın alt sınırı alfayı aşarsa kaldı; aralık alfayı içeriyorsa belirsiz; üst sınır
 alfanın altındaysa geçti". Kod plan kuralını değiştirmedi; her iki bilgiyi birlikte raporluyor.
 
-### 3. Skor tarafında Newey-West testi aşırı reddediyor
+### 3. Skor tarafında Newey-West testi aşırı reddediyordu
 
 Bilgisiz, kalıcı bir skorla (30 hisse, 60 gün; 1 ve 5 günlük IC ile 1 günlük dilim farkı, Holm)
 2.000 tekrarda 123 yanlış ret: %6,15, aralık %5,1–%7,3. Aralık %5'i içermiyor, yani bu gerçek bir
 aşırı reddetmedir. Aynı sorun skor çalışmasında 8 Aralık'ta örtüşen ufuklarda görülmüş ve orada
 permütasyon testine geçilmişti. Plan yalnızca Newey-West öneriyor.
 
-Öneri: örtüşen ufuklu skor hipotezlerinde hisse permütasyonu ya da gün bloklu bootstrap seçeneği
-eklenmeli. Bu sürümde **eklenmedi**; kabul tablosunda "kaldı" olarak duruyor.
+**Düzeltildi.** Skor hipotezlerinde varsayılan çıkarım artık hisse permütasyonudur: bir hissenin
+bütün skor geçmişi başka bir hisseye verilir, böylece skorun kalıcılığı ve örtüşen ufukların
+bağımlılığı korunur. Aynı dünyada 2.000 tekrarda 59 yanlış ret: %2,95, aralık %2,3–%3,8. Güç
+kaybı küçük: IC 0,10 için 60 günde %96 (öncesi %96,5), 30 günde %73 (öncesi %75,5). Newey-West
+p değeri raporda ikincil olarak durur ve `score_method: "newey_west"` ile seçilebilir.
+
+Permütasyon p değeri, aynı karıştırmalarla scipy ve düz döngülerle ayrıca hesaplanıp eşitlendi.
+Bu karşılaştırma bir hata yakaladı: ilk sürüm skoru olmayan referans endeksi de karıştırıyordu.
 
 ### 4. Asgari gün koşulu ile kontrol penceresi birbirini yiyor
 

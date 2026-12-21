@@ -13,7 +13,7 @@ from . import SCHEMA_VERSION, __version__
 from .event import Grid, drop_overlaps, event_effects
 from .io import load_prices, load_signals, locate
 from .lock import LockError, load_lock, sha256_file
-from .score import cross_sections, staleness
+from .score import cross_sections, staleness, symbol_permutation_p
 from .stats import cluster_boot_t, holm, newey_west, rng_for, side_p
 
 
@@ -71,6 +71,11 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False) -> dic
                         q = float(tdist.ppf(0.975, len(daily) - 1))
                         res.update(se=se, t=m / se, p=side_p(m / se, len(daily) - 1, h["direction"]),
                                    ci=[m - q * se, m + q * se])
+                        if inf["score_method"] == "symbol_permutation":
+                            res["p_newey_west"] = res["p"]
+                            res["p"] = symbol_permutation_p(
+                                cs.attrs["mats"][k], h["target"], lag, inf["hac_small_sample"],
+                                inf["n_resamples"], rng_for(inf["seed"], f"{h['id']}|{k}"), h["direction"])
                     res["hac_lag"] = lag
                     res["mean_names"] = float(good["n"].mean())
                 members.append(_member(h, k, res, {"unit": "IC" if col == "ic" else "getiri",
