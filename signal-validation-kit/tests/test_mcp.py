@@ -110,3 +110,34 @@ def test_server_has_no_tool_that_writes_plans_or_locks(ws_dir):
     server, _ = build_server(ws_dir[0])
     names = {t.name for t in asyncio.run(server.list_tools())}
     assert names == {"server_info", "validate_inputs", "run_validation", "get_run_status", "get_report_summary"}
+
+
+def test_file_size_limit_refuses(ws_dir, tmp_path):
+    config, out, _ = ws_dir
+    cfg = json.loads(config.read_text(encoding="utf-8"))
+    cfg["limits"] = {"max_file_mb": 0}
+    small = tmp_path / "small.json"
+    small.write_text(json.dumps(cfg), encoding="utf-8")
+    with pytest.raises(ToolRefusal) as e:
+        do_run(Workspace(small), "demo-anomali", "demo-anomaly-v1", wait=True)
+    assert e.value.code == "FILE_TOO_LARGE"
+
+
+def test_failure_log_and_status_carry_no_raw_data(ws_dir, monkeypatch, caplog):
+    """Calistirma hata verirse gunluge ve durum dosyasina yalnizca hata turu ve kodu yazilir;
+    hata mesajindaki veri satiri hicbir yere sizmaz."""
+    config, out, _ = ws_dir
+    import svk.runner
+
+    def boom(**kw):
+        raise ValueError("2026-01-05T10:05:00+03:00,S01,101.25,GIZLI-SATIR")
+
+    monkeypatch.setattr(svk.runner, "run", boom)
+    ws = Workspace(config)
+    with caplog.at_level("DEBUG"):
+        r = do_run(ws, "demo-anomali", "demo-anomaly-v1", wait=True)
+    assert r["status"] == "error"
+    status_text = (ws.run_dir(r["run_id"]) / "status.json").read_text(encoding="utf-8")
+    for text in (caplog.text, status_text, json.dumps(do_summary(ws, r["run_id"]))):
+        assert "GIZLI" not in text and "101.25" not in text and "S01" not in text
+    assert "ValueError" in caplog.text and "INTERNAL_ERROR" in status_text

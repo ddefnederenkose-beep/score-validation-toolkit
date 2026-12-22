@@ -53,7 +53,21 @@ DEMO_PLANS = {
         "notes": "Ornek taslak. Kurum onayi degildir.",
     },
 }
+DEMO_PLANS["race"] = {
+    **{k: v for k, v in DEMO_PLANS["anomaly"].items() if k != "hypotheses"},
+    "plan_id": "demo-race-v1",
+    "signal_name": "Sentetik tetiklenen alarm",
+    "signal_description": "Kurgusal bir alarm. Bir barın fiyat aralığı, önceki altı barın ortalama aralığının "
+                          "3,5 katını aşınca çalar. Alarmın, fiyatın zaten gösterdiği hareketin ötesinde bir "
+                          "bilgisi yoktur ve sonrasına hiçbir etki gömülmemiştir. Bu örnek, böyle bir alarmın "
+                          "basit bir rakip kuralla yarıştırıldığında doğrulanmadığını gösterir. Gerçek bir "
+                          "sistemin çıktısı değildir.",
+    "hypotheses": [{**DEMO_PLANS["anomaly"]["hypotheses"][0], "versus": "naive_trigger",
+                    "text": "Alarmdan sonraki 30 dakikadaki oynaklık artışı, aynı sıklıkta çalan basit bir "
+                            "fiyat aralığı kuralının ardından görülen artıştan büyüktür."}],
+}
 DEMO_WORLDS = {"anomaly": {"vol_effect": 0.3, "n_days": 40},
+               "race": {"alarm": "triggered", "trigger_mult": 3.5, "n_days": 60, "n_symbols": 10},
                "score": {"kind": "score", "n_symbols": 30, "n_days": 60, "score_ic": 0.15}}
 
 
@@ -67,6 +81,12 @@ def default_audit(plan: dict, reps: int, seed: int, with_power: bool = True) -> 
                  "Alarmın, fiyatın zaten gösterdiği hareketin ötesinde bilgisi yoktur. Bu dünyada "
                  "doğrulama çıkması, yöntemin alarmı değil oynaklığın kalıcılığını ölçtüğünü gösterir."}
         base, param, vals = {}, "vol_effect", [0.05, 0.1, 0.2, 0.3]
+        if any(h.get("versus") for h in plan["hypotheses"]):
+            # yarista alarmin, basit kuralin kendiliginden elde ettigi artisi gecmesi gerekir
+            vals = [0.3, 0.6, 1.0, 1.5]
+            notes["Rastgele zamanlı alarm"] = (
+                "Güç eğrisindeki etki, rastgele zamanlı bir alarmın ardına gömülen oynaklık artışıdır. "
+                "Alarm ancak bu artış, basit kuralın ardından kendiliğinden görülen artışı geçerse kazanır.")
     else:
         base = {"kind": "score", "n_symbols": 30, "n_days": 60}
         nulls = {"Bilgisiz, kalıcı skor": dict(base)}

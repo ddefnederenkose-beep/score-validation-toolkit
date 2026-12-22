@@ -286,6 +286,25 @@ def render(res: dict) -> str:
                      _num(m["p"]), _num(m.get("p_adj")), _Raw(f'<span class="pill {c}">{lab}</span>')])
     p.append(_table(["Hipotez", "Ufuk (bar)", "Örnek", "Gün", "Etki", "%95 aralık", "Ham p", "Düzeltilmiş p", "Karar"], rows, (2, 3, 4, 5, 6, 7)))
     p.append('<p class="mut">Örnek: olay çalışmasında olay sayısı, skor çalışmasında kesit sayısı. Hesaplanamayan ya da verisi yetersiz üyeler aile boyutunu azaltmaz. Sonuç nedensellik göstermez.</p>')
+    vs = [m for m in res["members"] if m.get("versus")]
+    if vs:
+        v0 = vs[0]["versus"]
+        p.append("<h3>Basit kurala karşı yarış</h3>"
+                 f'<p>Bu hipotezlerde etki, alarmın tek başına ölçüsü değil, basit bir rakip kurala göre farkıdır. '
+                 f'Rakip kural: bir barın fiyat aralığı, önceki {v0["lookback_bars"]} barın ortalama aralığının '
+                 f'{_num(v0["threshold"], 2)} katını aşarsa alarm sayılır. Eşik, rakip kural aynı veride gerçek alarmlarla '
+                 'aynı sayıda alarm üretecek şekilde, yalnızca fiyat aralıklarına bakılarak seçilir. '
+                 'İki küme aynı kontrol pencereleriyle ölçülür; doğrulama, alarmın rakip kuraldan daha iyi olduğu anlamına gelir.</p>'
+                 + _table(["Hipotez", "Ufuk (bar)", "Alarm sayısı", "Rakip alarm sayısı", "Ortak bar", "Ayrışan olay", "Alarm etkisi", "Rakip etkisi", "Fark"],
+                          [[m["hypothesis"], m["horizon"], m["n"], m["versus"]["n_rival"], m["versus"]["shared"], m["versus"]["distinct"],
+                            _num(m["versus"]["effect_alarm"], 5), _num(m["versus"]["effect_rival"], 5), _num(m["effect"], 5)]
+                           for m in vs], (1, 2, 3, 4, 5, 6, 7, 8))
+                 + (f'<div class="box wait"><b>Alarm ile rakip kural neredeyse aynı barlarda çalıyor.</b> '
+                    f'İki kümenin ayrıştığı olay sayısı planda istenen en az {plan["control"]["rival_min_distinct"]} olayın altında '
+                    'kaldığı ufuklarda fark sınanmadı ve p değeri 1 yazıldı. Bu, alarmın işe yaramadığını değil, '
+                    'bu basit kuraldan ayırt edilemediğini gösterir.</div>' if any(m["versus"]["same_rule"] for m in vs) else "")
+                 + '<p class="mut">Ortak bar: hem alarmın hem rakip kuralın çaldığı barlar. Bunlar farkta birbirini götürür; '
+                 'karşılaştırmayı yalnızca ayrışan olaylar belirler.</p>')
     ex = []
     for m in res["members"]:
         for code, n in sorted(m["excluded"].items()):
@@ -296,7 +315,7 @@ def render(res: dict) -> str:
     p.append("<h2>Yöntem sınırları</h2><ul>"
              "<li>Anormal getiri, hisse getirisi eksi endeks getirisidir (beta 1 varsayımı). Piyasa modeli bu sürümde yok.</li>"
              "<li>İşlem takvimi fiyat dosyasındaki günlerden çıkarılır. Yarım gün ve işlem durması eksik bar olarak görünür ve sayılır.</li>"
-             "<li>Kontrol pencereleri yalnızca geçmişten seçilir. Alarmı tetikleyen fiyat hareketinin kendisi oynaklığı yükseltiyorsa, eşleştirme kuralı bunu tam ayıramayabilir; yöntem denetimindeki tetiklenen alarm dünyasına bakın.</li>"
+             "<li>Kontrol pencereleri yalnızca geçmişten seçilir. Alarmı tetikleyen fiyat hareketinin kendisi oynaklığı yükseltiyorsa, eşleştirme kuralı bunu tam ayıramayabilir; yöntem denetimindeki tetiklenen alarm dünyasına bakın. Böyle alarmlarda hipoteze <code>versus: naive_trigger</code> eklenerek alarm basit bir rakip kuralla yarıştırılabilir.</li>"
              "<li>Tavan ya da taban kilitli barlarda yüksek ve düşük eşittir, Parkinson oynaklığı sıfır çıkar.</li></ul>")
     p.append(_repro(res) + "</main></body></html>")
     return "".join(p)

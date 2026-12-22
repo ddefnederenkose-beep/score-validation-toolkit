@@ -1,0 +1,41 @@
+{
+ "schema_version": "0.1-taslak",
+ "plan_id": "demo-race-v1",
+ "owner": "ornek-analist",
+ "timezone": "Europe/Istanbul",
+ "signal_kind": "event",
+ "bar_minutes": 5,
+ "session": {
+  "open": "10:00",
+  "close": "18:00"
+ },
+ "benchmark_symbol": "INDEX",
+ "signal_name": "Sentetik tetiklenen alarm",
+ "signal_description": "Kurgusal bir alarm. Bir barın fiyat aralığı, önceki altı barın ortalama aralığının 3,5 katını aşınca çalar. Alarmın, fiyatın zaten gösterdiği hareketin ötesinde bir bilgisi yoktur ve sonrasına hiçbir etki gömülmemiştir. Bu örnek, böyle bir alarmın basit bir rakip kuralla yarıştırıldığında doğrulanmadığını gösterir. Gerçek bir sistemin çıktısı değildir.",
+ "families": {
+  "A": {
+   "alpha": 0.05,
+   "adjust": "holm"
+  }
+ },
+ "notes": "Ornek taslak. Kurum onayi degildir.",
+ "hypotheses": [
+  {
+   "id": "H1",
+   "event_type": "anomaly",
+   "target": "parkinson_delta_vs_control",
+   "horizons": [
+    3,
+    6,
+    12
+   ],
+   "primary": 6,
+   "direction": "positive",
+   "family": "A",
+   "min_days": 20,
+   "min_events": 30,
+   "text": "Alarmdan sonraki 30 dakikadaki oynaklık artışı, aynı sıklıkta çalan basit bir fiyat aralığı kuralının ardından görülen artıştan büyüktür.",
+   "versus": "naive_trigger"
+  }
+ ]
+}

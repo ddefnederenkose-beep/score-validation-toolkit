@@ -76,3 +76,60 @@ def test_naive_trigger_not_available_on_daily_bars():
     ev = sig.drop_duplicates("symbol").assign(event_type="anomaly", direction=np.nan, id="x")
     res = analyze(vp, panel, ev)
     assert all(m["n"] == 0 and m["decision"] == "insufficient_data" for m in res["members"])
+
+
+
+def _race_plan():
+    plan = copy.deepcopy(DEMO_PLANS["anomaly"])
+    plan["hypotheses"][0]["versus"] = "naive_trigger"
+    plan["inference"] = {"n_resamples": 199}
+    return validate_plan(plan)
+
+
+def test_race_alarm_that_is_the_naive_rule_does_not_win():
+    """Alarm zaten basit kuralin kendisiyse rakip ayni barlari bulur ve fark dogrulanmaz. Ayni
+    veride rakipsiz olcum ise yanlis yere dogrulama verir."""
+    vp = _race_plan()
+    world = {"alarm": "triggered", "trigger_mult": 3.5, "n_days": 60, "n_symbols": 10}
+    panel, sig, _ = make_world(vp, world, 7)
+    res = analyze(vp, panel, sig)
+    prim = next(m for m in res["members"] if m["primary"])
+    v = prim["versus"]
+    assert v["shared"] >= 0.8 * prim["n"] and abs(v["n_rival"] - prim["n"]) <= 0.1 * prim["n"]
+    assert v["threshold"] == pytest.approx(3.5, abs=0.2)
+    assert not res["any_reject"] and v["same_rule"] and prim["p"] == 1.0 and v["distinct"] < 20
+    alone = analyze(validate_plan(copy.deepcopy(DEMO_PLANS["anomaly"])), panel, sig)
+    assert next(m for m in alone["members"] if m["primary"])["decision"] == "reject"
+
+
+def test_race_uninformative_random_alarm_loses_and_strong_alarm_wins():
+    vp = _race_plan()
+    base = {"n_days": 60, "n_symbols": 10}
+    lose = analyze(vp, *make_world(vp, base, 3)[:2])
+    assert not lose["any_reject"] and all(m["effect"] < 0 for m in lose["members"])
+    win = analyze(vp, *make_world(vp, {**base, "vol_effect": 1.5}, 3)[:2])
+    m = next(x for x in win["members"] if x["primary"])
+    assert m["decision"] == "reject" and m["versus"]["effect_alarm"] > m["versus"]["effect_rival"] > 0
+
+
+def test_race_difference_matches_plain_means_and_identical_sets_give_zero():
+    from svk.stats import cluster_boot_diff
+    rng = np.random.default_rng(0)
+    v1, d1 = rng.normal(1, 1, 50), rng.integers(0, 10, 50)
+    v2, d2 = rng.normal(0, 1, 70), rng.integers(0, 10, 70)
+    r = cluster_boot_diff(v1, d1, v2, d2, n_resamples=199, block_days=1, rng=rng, direction="positive")
+    assert r["effect"] == pytest.approx(v1.mean() - v2.mean(), rel=1e-12) and r["n"] == 50
+    same = cluster_boot_diff(v1, d1, v1, d1, n_resamples=199, block_days=1, rng=rng, direction="positive")
+    assert same["effect"] == 0 and same["p"] == 1.0
+
+
+def test_race_needs_intraday_event_plan_with_control_target():
+    from svk.contracts import PlanError
+    plan = copy.deepcopy(DEMO_PLANS["anomaly"])
+    plan["hypotheses"][0].update(versus="naive_trigger", target="car")
+    with pytest.raises(PlanError):
+        validate_plan(plan)
+    plan = copy.deepcopy(DEMO_PLANS["score"])
+    plan["hypotheses"][0]["versus"] = "naive_trigger"
+    with pytest.raises(PlanError):
+        validate_plan(plan)

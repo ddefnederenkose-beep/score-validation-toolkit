@@ -148,6 +148,48 @@ def drop_overlaps(loc: pd.DataFrame, kmax: int) -> pd.DataFrame:
     return loc
 
 
+def rival_events(grid: Grid, ev: pd.DataFrame, kmax: int) -> tuple[pd.DataFrame, float]:
+    """Basit rakip kural: bir barin araligi, onceki barlarin ortalama araliginin esik katini
+    asarsa "alarm" sayilir. Esik, rakip kuralin ayni veri uzerinde gercek alarmlarla ayni sayida
+    alarm uretecegi sekilde secilir (yalnizca fiyat araliklarina bakilir, sonuclara bakilmaz).
+    Ortusme kurali gercek alarmlarla aynidir: bir alarmin en uzun penceresi bitmeden gelen
+    yenisi atilir. Donus: (olay tablosu, esik)."""
+    p = grid.p
+    okev = ev[ev["reason"] == ""]
+    cols = ["s", "row", "ca", "ce", "day", "direction", "reason"]
+    if p.daily or not len(okev):
+        return pd.DataFrame(columns=cols), float("nan")
+    gap = int(np.median(okev["ce"] - okev["ca"]))
+    syms = np.unique(okev["s"].to_numpy())
+    ratio = np.where(np.isfinite(grid.ratio[syms]), grid.ratio[syms], -np.inf)
+    ratio[:, :, max(grid.C - gap, 0):] = -np.inf          # giris bari seansin icinde kalmali
+
+    def pick(theta):
+        hit = ratio > theta
+        keep = np.zeros_like(hit)
+        free = np.zeros(hit.shape[:2], int)                # bu bardan itibaren yeni alarm serbest
+        for c in range(grid.C):
+            k_ = hit[:, :, c] & (free <= c)
+            keep[:, :, c] = k_
+            free = np.where(k_, c + gap + kmax, free)
+        return keep
+
+    target = len(okev)
+    vals = np.sort(ratio[np.isfinite(ratio)])
+    lo, hi = 0, len(vals) - 1                              # en buyuk esik: sayi >= hedef
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if pick(vals[mid]).sum() >= target:
+            lo = mid
+        else:
+            hi = mid - 1
+    theta = float(vals[lo])
+    si, ri, ci = np.nonzero(pick(theta))
+    out = pd.DataFrame({"s": syms[si], "row": ri, "ca": ci, "ce": ci + gap,
+                        "day": ri, "direction": np.nan, "reason": ""})
+    return out, theta
+
+
 def event_effects(grid: Grid, ev: pd.DataFrame, target: str, k: int, plan: dict) -> pd.DataFrame:
     """Her olay icin hedef degeri (effect) ve analiz disi kalma gerekcesi (reason).
 

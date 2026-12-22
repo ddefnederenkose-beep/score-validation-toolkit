@@ -10,11 +10,11 @@ import numpy as np
 import pandas as pd
 
 from . import SCHEMA_VERSION, __version__
-from .event import Grid, drop_overlaps, event_effects
+from .event import Grid, drop_overlaps, event_effects, rival_events
 from .io import load_prices, load_signals, locate
 from .lock import LockError, load_lock, sha256_file
 from .score import cross_sections, staleness, symbol_permutation_p
-from .stats import cluster_boot_t, holm, newey_west, rng_for, side_p
+from .stats import cluster_boot_diff, cluster_boot_t, holm, newey_west, rng_for, side_p
 
 
 
@@ -39,9 +39,38 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False) -> dic
         grid.mark_events(loc, kmax)
         for h in plan["hypotheses"]:
             ev = drop_overlaps(loc[loc["event_type"] == h["event_type"]], kmax)
+            rival, theta = rival_events(grid, ev, kmax) if h.get("versus") else (None, None)
             for k in h["horizons"]:
                 eff = event_effects(grid, ev, h["target"], k, plan)
                 ok = eff["reason"] == ""
+                if rival is not None:
+                    # yaris: gercek alarmlarin ortalama etkisi - basit rakip kuralin ortalama etkisi
+                    reff = event_effects(grid, rival, h["target"], k, plan)
+                    rok = reff["reason"] == ""
+                    res = cluster_boot_diff(eff.loc[ok, "effect"], eff.loc[ok, "day"],
+                                            reff.loc[rok, "effect"], reff.loc[rok, "day"],
+                                            n_resamples=inf["n_resamples"], block_days=inf["block_days"],
+                                            rng=rng_for(inf["seed"], f"{h['id']}|{k}"),
+                                            direction=h["direction"])
+                    key = lambda d: set(zip(d["s"], d["row"], d["ca"]))  # noqa: E731
+                    shared = len(key(ev[ok.to_numpy()]) & key(rival[rok.to_numpy()]))
+                    distinct = int(min(ok.sum(), rok.sum()) - shared)
+                    same_rule = distinct < plan["control"]["rival_min_distinct"]
+                    if same_rule and res["effect"] is not None:
+                        # alarm ile rakip neredeyse ayni barlarda: fark birkac olaya dayanir,
+                        # guvenilir bir test kurulamaz. Alarm rakibi gecmis sayilmaz.
+                        res.update(p=1.0, t=None, se=None, ci=None)
+                    members.append(_member(h, k, res, {
+                        "unit": "getiri" if "car" in h["target"] else "bar oynakligi",
+                        "excluded": dict(Counter(eff.loc[~ok, "reason"])), "n_in": len(eff),
+                        "mean_controls": float(eff.loc[ok, "n_controls"].mean()) if ok.any() else None,
+                        "versus": {"rule": "naive_trigger", "threshold": theta,
+                                   "lookback_bars": plan["control"]["trigger_lookback_bars"],
+                                   "n_rival": int(rok.sum()),
+                                   "effect_alarm": float(eff.loc[ok, "effect"].mean()) if ok.any() else None,
+                                   "effect_rival": float(reff.loc[rok, "effect"].mean()) if rok.any() else None,
+                                   "shared": shared, "distinct": distinct, "same_rule": bool(same_rule)}}))
+                    continue
                 res = cluster_boot_t(eff.loc[ok, "effect"], eff.loc[ok, "day"],
                                      n_resamples=inf["n_resamples"], block_days=inf["block_days"],
                                      rng=rng_for(inf["seed"], f"{h['id']}|{k}"),

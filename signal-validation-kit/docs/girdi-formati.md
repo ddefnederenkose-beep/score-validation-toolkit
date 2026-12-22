@@ -111,7 +111,13 @@ sınırı) ve `text`.
 | `abs_car_vs_control` | olay | Mutlak CAR eksi kontrol pencerelerinin mutlak CAR ortalaması |
 | `parkinson_delta_vs_control` | olay | Olay sonrası eksi öncesi Parkinson oynaklığı, eksi kontrol pencerelerindeki aynı fark |
 
-Örnek planlar: `svk demo` komutu `plan.json` dosyasını üretir.
+İsteğe bağlı `versus: "naive_trigger"` (yalnızca gün içi olay verisi, kontrollü hedefler): etki,
+alarmın tek başına ölçüsü yerine basit bir rakip kurala göre farkı olur. Rakip kural, bir barın
+fiyat aralığı önceki `control.trigger_lookback_bars` barın ortalamasının eşik katını aşınca çalar;
+eşik aynı sayıda alarm üretecek şekilde veriden seçilir. Alarm fiyat hareketinden türüyorsa bu
+alan kullanılmalı ve geriye bakış, alarmın gerçek kuralına en yakın değere ayarlanmalıdır.
+
+Örnek planlar: `svk demo` komutu `plan.json` dosyasını üretir (`--case anomaly`, `score`, `race`).
 
 ## 5. Matriks'e sorulacaklar
 

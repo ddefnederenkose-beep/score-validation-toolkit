@@ -48,9 +48,41 @@ barın aralığı bölü önceki altı barın ortalama aralığı, ±%25 içinde
 - Kontrolü ayrıca olay öncesi oynaklığa göre eşleştirmek sonucu kötüleştirdi (125/300 = %41,7) ve
   benimsenmedi.
 
-Kalan fark büyük olasılıkla alarmın günün *ilk* tetiği, kontrollerin ise sonraki tetikler
-olmasından geliyor. Gerçek alarmın kuralı bilinmeden bu daha ileri götürülemez. Rapor bu sınırı
-"Yöntem sınırları" ve yöntem denetimi bölümlerinde açıkça yazıyor.
+Kalan farkın nedeni ölçüldü: alarm eşiğin üstündeki barları seçtiği için, aynı büyüklükte hareket
+yaşanmış alarmsız bar neredeyse yoktur. Kontroller hep biraz daha küçük hareketlerden gelir ve
+beklenen artışı eksik tahmin eder. Bu bir örtüşme sorunudur; eşleştirmeyle giderilemez.
+
+**İkinci deneme, benimsenmedi: regresyonla düzeltme.** Beklenen artış, alarmsız barlarda hareket
+büyüklüğü, önceki oynaklık ve günün saati üzerine regresyonla kurulup eşiğin ötesine uzatıldı. Beş
+ayrı biçim denendi (`docs/kanit/sim-regresyon-denemeleri.json`). En iyisi ana dünyada 20/1.000 =
+%2 verdi, ama oynaklığın daha oynak olduğu dünyada 133/300 = %44, rastgele alarmda 0/1.000 (aşırı
+temkinli) çıktı. Diğer biçimler rastgele alarmda %8 ile %92 arasında yanlış ret verdi. Sonuç
+seçilen fonksiyon biçimine ve piyasa koşuluna bağlı; tek bir dünyada iyi görünen biçim o dünyaya
+uydurulmuş olur. Kod tabanına alınmadı.
+
+**Üçüncü adım, eklendi: basit kurala karşı yarış** (hipotezde `versus: "naive_trigger"`). Soru
+değişir: "alarmdan sonra oynaklık artıyor mu" yerine "alarmın ardından görülen artış, aynı sıklıkta
+çalan basit bir fiyat aralığı kuralının ardından görülenden büyük mü". Rakip kuralın eşiği, aynı
+veride gerçek alarmlarla aynı sayıda alarm üretecek şekilde yalnızca fiyat aralıklarından seçilir.
+İki küme aynı kontrol pencereleriyle ölçülür, fark gün kümeli bootstrap ile sınanır. Alarm ile
+rakip neredeyse aynı barlarda çalıyorsa (ayrışan olay sayısı `control.rival_min_distinct`,
+varsayılan 20, altındaysa) fark sınanmaz, p = 1 yazılır ve rapor bunu söyler.
+Ölçüm (80 gün, 12 hisse, `docs/kanit/sim-yaris.json`):
+
+- Alarm rakip kuralın kendisiyken (tetiklenen alarm dünyası) yanlış doğrulama **0/1.000**
+  (üst sınır %0,4). 40 günde 0/1.000, çarpan 2,5 ile 0/300, oynak oynaklıkta 1/300.
+- Bilgisiz rastgele alarm yarışı kazanamaz: 0/1.000.
+- Güç: rastgele zamanlı alarmın ardına gömülen oynaklık artışı %30 iken %0, %60 iken %36,5,
+  %100 iken %100 (200 tekrar). Yani basit kural kendiliğinden yaklaşık %60'lık bir artış
+  "yakalıyor"; alarmın değerli sayılması için bunu geçmesi gerekir.
+- **Sınır, ölçüldü:** rakip kural alarmın gerçek kuralından farklı kurulursa (alarm 6 barlık
+  ortalamaya, rakip 3 ya da 12 barlık ortalamaya bakıyorsa) bilgisiz alarm yarışı %94 ve %43
+  oranında "kazanıyor" (282/300 ve 128/300). Yarışı kazanmak, alarmın *o* basit kuraldan iyi
+  olduğunu gösterir; fiyatın ötesinde bilgi taşıdığını göstermez.
+
+Bu yüzden Matriks'e sorulacak soru aynı kalıyor ve daha da önem kazanıyor: alarm fiyat
+hareketinden türüyorsa, ona en yakın basit kural nedir? Rakip o kurala göre kurulmalı. Rapor bu
+sınırı "Yöntem sınırları" bölümünde yazıyor.
 
 ### 2. Yanlış pozitif kabul kuralı, doğru çalışan bir yöntemi yarı yarıya reddeder
 

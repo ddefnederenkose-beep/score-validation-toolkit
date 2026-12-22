@@ -30,7 +30,7 @@ svk demo --case anomaly --out demo/
 ```
 
 Bu komut `demo/` klasörüne sentetik bir alarm dosyası, fiyatlar, örnek plan ve kilidini yazar,
-analizi çalıştırır ve `demo/report.html` dosyasını üretir. `--case score` sürekli skor örneğini
+analizi çalıştırır ve `demo/report.html` dosyasını üretir. `--case race` fiyat hareketiyle tetiklenen bir alarmı basit bir kuralla yarıştıran örneği, `--case score` sürekli skor örneğini
 üretir. `--audit-reps 200` eklenirse yöntem denetimi (yanlış pozitif oranı ve güç eğrisi) de
 rapora girer; birkaç dakika sürer.
 

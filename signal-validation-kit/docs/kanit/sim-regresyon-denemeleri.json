@@ -1,0 +1,37 @@
+{
+ "not": "Regresyonla duzeltilmis kontrol denemeleri (benimsenmedi). Dunya: 80 gun, 12 hisse, etkisiz. Deger = aile bazli yanlis ret / tekrar.",
+ "goreli_dogrusal": {
+  "tetiklenen_1000": "20/1000",
+  "rastgele_1000": "0/1000",
+  "carpan_2.5": "4/300",
+  "kalicilik_0.90": "1/300",
+  "oynakligin_oynakligi_0.25": "133/300",
+  "mevsimsellik_1.0": "6/300",
+  "40_gun": "9/300",
+  "guc_tetiklenen_200": {
+   "0.1": 0.465,
+   "0.2": 0.98,
+   "0.3": 1.0
+  }
+ },
+ "duzey_dogrusal_200": {
+  "tetiklenen": 132,
+  "oynakligin_oynakligi_0.25": 174,
+  "rastgele": 184
+ },
+ "goreli_onceki_oynaklik_kosullu_200": {
+  "tetiklenen": 60,
+  "oynakligin_oynakligi_0.25": 194,
+  "rastgele": 39
+ },
+ "logaritmik_200": {
+  "tetiklenen": 159,
+  "oynakligin_oynakligi_0.25": 200,
+  "rastgele": 16
+ },
+ "logaritmik_karesel_200": {
+  "tetiklenen": 15,
+  "oynakligin_oynakligi_0.25": 108,
+  "rastgele": 19
+ }
+}

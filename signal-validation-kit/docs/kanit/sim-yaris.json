@@ -1,0 +1,214 @@
+{
+ "race_d40_1000": {
+  "world": {
+   "n_days": 40,
+   "n_symbols": 12,
+   "alarm": "triggered",
+   "trigger_mult": 3.5
+  },
+  "reps": 1000,
+  "seed": 202,
+  "tested_reps": 1000,
+  "families": {
+   "A": {
+    "false_rejects": 0,
+    "rate": 0.0,
+    "ci": [
+     0.0,
+     0.003682083896865671
+    ],
+    "alpha": 0.05,
+    "verdict": "pass"
+   }
+  },
+  "primary_rate": 0.0
+ },
+ "race_mismatch_300": {
+  "lookback3": {
+   "world": {
+    "n_days": 80,
+    "n_symbols": 12,
+    "alarm": "triggered",
+    "trigger_mult": 3.5
+   },
+   "reps": 300,
+   "seed": 202,
+   "tested_reps": 300,
+   "families": {
+    "A": {
+     "false_rejects": 282,
+     "rate": 0.94,
+     "ci": [
+      0.9068297039280114,
+      0.9640561255848612
+     ],
+     "alpha": 0.05,
+     "verdict": "fail"
+    }
+   },
+   "primary_rate": 0.91
+  },
+  "lookback12": {
+   "world": {
+    "n_days": 80,
+    "n_symbols": 12,
+    "alarm": "triggered",
+    "trigger_mult": 3.5
+   },
+   "reps": 300,
+   "seed": 202,
+   "tested_reps": 300,
+   "families": {
+    "A": {
+     "false_rejects": 128,
+     "rate": 0.4266666666666667,
+     "ci": [
+      0.37000255307172336,
+      0.4847936166164453
+     ],
+     "alpha": 0.05,
+     "verdict": "fail"
+    }
+   },
+   "primary_rate": 0.3333333333333333
+  }
+ },
+ "race_mult25_300": {
+  "world": {
+   "n_days": 80,
+   "n_symbols": 12,
+   "alarm": "triggered",
+   "trigger_mult": 2.5
+  },
+  "reps": 300,
+  "seed": 202,
+  "tested_reps": 300,
+  "families": {
+   "A": {
+    "false_rejects": 0,
+    "rate": 0.0,
+    "ci": [
+     0.0,
+     0.01222097469429355
+    ],
+    "alpha": 0.05,
+    "verdict": "pass"
+   }
+  },
+  "primary_rate": 0.0
+ },
+ "race_power_200": {
+  "param": "vol_effect",
+  "reps": 200,
+  "seed": 404,
+  "rows": [
+   {
+    "n_days": 80,
+    "effect": 0.3,
+    "power": 0.0,
+    "ci": [
+     0.0,
+     0.01827534035513624
+    ]
+   },
+   {
+    "n_days": 80,
+    "effect": 0.6,
+    "power": 0.365,
+    "ci": [
+     0.29823342636701167,
+     0.4358340297899972
+    ]
+   },
+   {
+    "n_days": 80,
+    "effect": 1.0,
+    "power": 1.0,
+    "ci": [
+     0.9817246596448638,
+     1.0
+    ]
+   },
+   {
+    "n_days": 80,
+    "effect": 1.5,
+    "power": 1.0,
+    "ci": [
+     0.9817246596448638,
+     1.0
+    ]
+   }
+  ]
+ },
+ "race_rand_1000": {
+  "world": {
+   "n_days": 80,
+   "n_symbols": 12
+  },
+  "reps": 1000,
+  "seed": 202,
+  "tested_reps": 1000,
+  "families": {
+   "A": {
+    "false_rejects": 0,
+    "rate": 0.0,
+    "ci": [
+     0.0,
+     0.003682083896865671
+    ],
+    "alpha": 0.05,
+    "verdict": "pass"
+   }
+  },
+  "primary_rate": 0.0
+ },
+ "race_trig_1000": {
+  "world": {
+   "n_days": 80,
+   "n_symbols": 12,
+   "alarm": "triggered",
+   "trigger_mult": 3.5
+  },
+  "reps": 1000,
+  "seed": 202,
+  "tested_reps": 1000,
+  "families": {
+   "A": {
+    "false_rejects": 0,
+    "rate": 0.0,
+    "ci": [
+     0.0,
+     0.003682083896865671
+    ],
+    "alpha": 0.05,
+    "verdict": "pass"
+   }
+  },
+  "primary_rate": 0.0
+ },
+ "race_vov_300": {
+  "world": {
+   "n_days": 80,
+   "n_symbols": 12,
+   "alarm": "triggered",
+   "trigger_mult": 3.5,
+   "vol_of_vol": 0.25
+  },
+  "reps": 300,
+  "seed": 202,
+  "tested_reps": 300,
+  "families": {
+   "A": {
+    "false_rejects": 1,
+    "rate": 0.0033333333333333335,
+    "ci": [
+     8.438913231780051e-05,
+     0.018431252048067885
+    ],
+    "alpha": 0.05,
+    "verdict": "pass"
+   }
+  },
+  "primary_rate": 0.0
+ }
+}

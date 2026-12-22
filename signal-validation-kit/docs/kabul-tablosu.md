@@ -1,7 +1,7 @@
 # Kabul tablosu
 
-Durum: 21 Aralık 2026, sürüm 0.1.0a1. Ortam: Python 3.13.18, numpy 2.5.5, pandas 3.1.2,
-scipy 1.18.1. Hızlı test paketi: `python -m pytest` → 41 geçti (son çalıştırma bu sürümle).
+Durum: 22 Aralık 2026, sürüm 0.1.0a1. Ortam: Python 3.13.18, numpy 2.5.5, pandas 3.1.2,
+scipy 1.18.1. Hızlı test paketi: `python -m pytest` → 47 geçti (son çalıştırma bu sürümle).
 
 "Geçti" yalnızca çalıştırma kaydı olan maddelere yazıldı. Bütün kanıtlar sentetik veridendir.
 
@@ -12,6 +12,7 @@ scipy 1.18.1. Hızlı test paketi: `python -m pytest` → 41 geçti (son çalı�
 | 01a | Bilinen etkiyi bulur | Gömülü %30 oynaklık artışında ana ufuk doğrulanır; güç eğrisi verilir | 60 günde %20 etkide güç %99, %10 etkide %61 (100 tekrar); 40 günde %20 etkide %95,5 (200 tekrar) | `tests/test_independent.py::test_known_effect_found_and_seeded_runs_repeat`, `examples/ornek-rapor-anomali-sentetik.html`, `docs/kanit/sim-anomali-log.txt` | **Geçti** |
 | 01b | Etkisiz veride yanlış pozitif eşiği aşmaz (olay, rastgele alarm) | ≤ %5 | 102/2.000 = %5,1; aralık %4,2–%6,2 | `docs/kanit/sim-anomali-log.txt` | **Belirsiz** (plan kuralına göre kaldı; aralık eşiği içeriyor) |
 | 01c | Aynısı, fiyat hareketiyle tetiklenen alarm | ≤ %5 | Aynı saat kontrolüyle 300/300 = %100. Basit tetik kontrolüyle 312/1.000 = %31,2; aralık %28,3–%34,2 | `docs/kanit/sim-anomali-log.txt`, `docs/kanit/sim-basit-tetik-1000.json` | **Kaldı** (küçüldü, çözülmedi; bkz. plan-degerlendirmesi 1) |
+| 01c-2 | Aynısı, alarm basit kuralla yarıştırıldığında (`versus: naive_trigger`) | ≤ %5 | Rakip kural alarmın kuralıyla aynıyken 0/1.000; aralık %0–%0,4. Rakip yanlış kurulursa (3 ya da 12 barlık ortalama) 282/300 ve 128/300 | `docs/kanit/sim-yaris.json`, `tests/test_new_inference.py::test_race_*` | **Koşullu geçti**: alarmın kuralına yakın rakip gerekir (bkz. plan-degerlendirmesi 1) |
 | 01d | Aynısı, sürekli skor | ≤ %5 | Hisse permütasyonuyla 59/2.000 = %2,95; aralık %2,3–%3,8. (Newey-West ile %6,15 idi) | `docs/kanit/sim-skor-permutasyon-2000.json`, `tests/test_new_inference.py` | **Geçti** |
 | 02 | Quantex sonuçlarını yeniden üretir | Uygun tarihler birebir, IC farkı < 10⁻¹⁰ | Sentetik veride mevcut çalışma koduyla gün sayısı birebir, IC farkı < 10⁻¹⁰, t değeri eşit | `tests/test_quantex_method.py` | **Bekliyor**: yöntem eşliği gösterildi; gerçek veriyle tekrar yetkili ortam ve açılma tarihi gerektirir |
 | 03 | Değişen planı gösterir | Komut satırı hata, HTML uyarı, MCP engellendi | Çıkış kodu 2, kırmızı uyarı ve değişen alan tablosu, MCP `blocked` | `tests/test_lock_report.py::test_cli_blocks_changed_plan_and_writes_warning_report`, `tests/test_mcp.py::test_broken_lock_is_blocked_not_run` | **Geçti** |
@@ -41,8 +42,8 @@ scipy 1.18.1. Hızlı test paketi: `python -m pytest` → 41 geçti (son çalı�
 | Tekrarlanan istek üzerine yazmaz | `reused: true` | `::test_stdio_client_matches_cli` | Geçti |
 | Plan ya da kilit yazan araç yok | 5 araç, hepsi okuma ya da çalıştırma | `::test_server_has_no_tool_that_writes_plans_or_locks` | Geçti |
 | Yanıtlarda ham satır, yol, HTML yok | Yok | `::test_stdio_client_matches_cli` | Geçti |
-| Günlüklerde ham veri yok | Kod yalnızca hata türünü yazar | kod okuması | **Sınanmadı** |
-| Boyut sınırı | Var (dosya başına) | kod | **Sınanmadı**; süre sınırı **yok** |
+| Günlüklerde ham veri yok | Hata mesajına veri satırı konup çalıştırma düşürüldü; günlükte, durum dosyasında ve özette satır yok | `::test_failure_log_and_status_carry_no_raw_data` | Geçti |
+| Boyut sınırı | Sınırı aşan dosya `FILE_TOO_LARGE` ile reddedildi | `::test_file_size_limit_refuses` | Geçti; süre sınırı **yok** |
 | İkinci MCP istemcisi, Claude masaüstü ile deneme | Yapılmadı | – | Bekliyor |
 
 ## Henüz yapılmayanlar

@@ -28,7 +28,7 @@ _TOP = {
 }
 _HYP = {
     "id", "event_type", "signal_id", "target", "horizons", "primary", "direction", "family",
-    "min_days", "min_events", "min_effect", "higher_is", "text",
+    "min_days", "min_events", "min_effect", "higher_is", "text", "versus",
 }
 
 DEFAULTS = {
@@ -37,7 +37,8 @@ DEFAULTS = {
                   "seed": 1, "hac_lag": "horizon_minus_1", "hac_small_sample": True,
                   "score_method": "symbol_permutation"},
     "control": {"match": "time_of_day", "lookback_days": 20, "min_controls": 5, "n_nearest": 5,
-                "slot_window": 12, "caliper": 0.25, "trigger_lookback_bars": 6},
+                "slot_window": 12, "caliper": 0.25, "trigger_lookback_bars": 6,
+                "rival_min_distinct": 20},
     "overlap": {"rule": "first"},
     "score": {"min_names": 5, "n_groups": 5},
     "simulation": {"pilot_reps": 200, "final_reps": 2000, "pilot_seed": 101, "final_seed": 202},
@@ -119,6 +120,11 @@ def validate_plan(plan: dict) -> dict:
             raise PlanError(f"{hid}: target su degerlerden biri olmali: {sorted(allowed)}")
         if kind == "event":
             _req(h, "event_type", hid)
+        if "versus" in h:
+            if h["versus"] != "naive_trigger":
+                raise PlanError(f"{hid}: versus yalnizca 'naive_trigger' olabilir")
+            if kind != "event" or tgt == "car" or p["bar_minutes"] == 1440:
+                raise PlanError(f"{hid}: versus yalnizca gun ici olay verisinde, kontrollu hedeflerle kullanilir")
         hz = _req(h, "horizons", hid)
         if not hz or any((not isinstance(x, int)) or x <= 0 for x in hz):
             raise PlanError(f"{hid}: horizons pozitif tam sayi (bar adedi) listesi olmali")
