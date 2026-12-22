@@ -53,3 +53,34 @@ def power_curve(plan: dict, world: dict, param: str, values: list[float], days: 
             lo, hi = binom_ci(k, reps)
             rows.append({"n_days": d, "effect": v, "power": k / reps, "ci": [lo, hi]})
     return {"param": param, "reps": reps, "seed": seed, "rows": rows}
+
+
+def shuffle_audit(plan: dict, panel, sig, reps: int, seed: int) -> dict:
+    """Kesit ici karistirma: kullanicinin kendi verisinde, her kesitte skorlar hisseler arasinda
+    rastgele dagitilir ve butun karar sureci yeniden calistirilir. Getiriler ve takvim gercek
+    kalir, skor ile hisse arasindaki bag kopar. Karistirma her kesitte bagimsizdir; skorun
+    zaman icindeki kaliciligini korumaz.
+
+    Gercek sonuclara bakmaz ve onlari aciklamaz; yalnizca yontemin bu veri yapisinda bilgisiz bir
+    skoru ne siklikla dogruladigini sayar.
+    """
+    if plan["signal_kind"] != "score":
+        raise ValueError("kesit ici karistirma yalnizca skor verisinde tanimlidir")
+    rng = np.random.default_rng(seed)
+    fams = {f: 0 for f in plan["families"]}
+    groups = list(sig.groupby("ts").indices.values())
+    base = sig["value"].to_numpy()
+    for _ in range(reps):
+        v = base.copy()
+        for idx in groups:
+            v[idx] = rng.permutation(v[idx])
+        res = analyze(plan, panel, sig.assign(value=v), light=True)
+        for f in fams:
+            fams[f] += any(m["family"] == f and m["decision"].startswith("reject") for m in res["members"])
+    out = {"reps": reps, "seed": seed, "families": {}}
+    for f, k in fams.items():
+        lo, hi = binom_ci(k, reps)
+        alpha = plan["families"][f]["alpha"]
+        out["families"][f] = {"false_rejects": k, "rate": k / reps, "ci": [lo, hi], "alpha": alpha,
+                              "verdict": "fail" if k / reps > alpha else ("pass_uncertain" if hi > alpha else "pass")}
+    return out

@@ -111,6 +111,13 @@ sınırı) ve `text`.
 | `abs_car_vs_control` | olay | Mutlak CAR eksi kontrol pencerelerinin mutlak CAR ortalaması |
 | `parkinson_delta_vs_control` | olay | Olay sonrası eksi öncesi Parkinson oynaklığı, eksi kontrol pencerelerindeki aynı fark |
 
+İsteğe bağlı plan alanı `abnormal_return`: `{"model": "market_adjusted"}` (varsayılan, hisse
+eksi endeks) ya da `{"model": "market_model", "estimation_days": 20, "estimation_min_days": 10}`
+(hisse eksi alfa artı beta çarpı endeks; alfa ve beta yalnızca olaydan önceki günlerden).
+
+İsteğe bağlı takvim dosyası (plan alanı değil, çalıştırma girdisi): tek sütunlu CSV, başlık
+`date`, her satır bir işlem günü (`2026-01-05`). Özeti rapora yazılır.
+
 İsteğe bağlı `versus: "naive_trigger"` (yalnızca gün içi olay verisi, kontrollü hedefler): etki,
 alarmın tek başına ölçüsü yerine basit bir rakip kurala göre farkı olur. Rakip kural, bir barın
 fiyat aralığı önceki `control.trigger_lookback_bars` barın ortalamasının eşik katını aşınca çalar;

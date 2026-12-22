@@ -1,7 +1,7 @@
 # Kabul tablosu
 
 Durum: 22 Aralık 2026, sürüm 0.1.0a1. Ortam: Python 3.13.18, numpy 2.5.5, pandas 3.1.2,
-scipy 1.18.1. Hızlı test paketi: `python -m pytest` → 47 geçti (son çalıştırma bu sürümle).
+scipy 1.18.1. Hızlı test paketi: `python -m pytest` → 53 geçti (son çalıştırma bu sürümle).
 
 "Geçti" yalnızca çalıştırma kaydı olan maddelere yazıldı. Bütün kanıtlar sentetik veridendir.
 
@@ -46,8 +46,20 @@ scipy 1.18.1. Hızlı test paketi: `python -m pytest` → 47 geçti (son çalı�
 | Boyut sınırı | Sınırı aşan dosya `FILE_TOO_LARGE` ile reddedildi | `::test_file_size_limit_refuses` | Geçti; süre sınırı **yok** |
 | İkinci MCP istemcisi, Claude masaüstü ile deneme | Yapılmadı | – | Bekliyor |
 
+## 22 Aralık'ta kapanan maddeler
+
+| Madde | Kanıt | Durum |
+|---|---|---|
+| Kılavuzun temiz ortamda baştan denenmesi | Deponun temiz kopyası, yeni sanal ortam, `pip install ".[mcp]"`; üç örnek, kilit, çalıştırma (çıkış 0), değişen plan (çıkış 2) ve MCP istemcisi çalıştı | Geçti (bu ortamda; Matriks ortamında değil) |
+| Sabit sürüm dosyası | `requirements-lock.txt` (temiz kurulumdan alınan 33 paket) | Var |
+| MCP süre sınırı | `tests/test_mcp.py::test_time_limit_stops_the_run` | Geçti |
+| Ortak örneklemli sönümlenme | `tests/test_independent.py::test_decay_uses_common_sample_and_matches_pandas` | Geçti |
+| Kesit içi karıştırma (kendi veride) | `tests/test_new_inference.py::test_shuffle_audit_runs_on_given_data_and_refuses_events`; örnek skor verisinde 8/200 = %4 | Geçti |
+| Saatlik skor | `::test_hourly_scores_use_next_hour_bar_and_stop_at_session_end` (elle IC dahil) | Geçti |
+| Piyasa modeli | `::test_market_model_matches_statsmodels_and_removes_beta_exposure` | Geçti |
+| İşlem takvimi dosyası | `tests/test_time_rules.py::test_calendar_keeps_missing_day_as_gap_and_drops_off_calendar_bars` | Geçti; yarım gün seans saati **yok** |
+
 ## Henüz yapılmayanlar
 
-Piyasa modeli, ayrı işlem takvimi dosyası, kesit içi karıştırma,
-saatlik skor örneği, sabitlenmiş kurulum dosyası (kilitli sürümler), kullanım kılavuzunun temiz
-ortamda baştan denenmesi.
+Gerçek Quantex verisiyle tekrar (madde 02), kurum devri (madde 06), Claude masaüstü ile MCP
+denemesi, yarım gün seans saatleri, paketin lisansı, alarm kuralına göre kurulmuş rakip (01c-2).

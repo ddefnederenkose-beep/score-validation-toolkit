@@ -24,7 +24,7 @@ _TOP = {
     "schema_version", "plan_id", "owner", "timezone", "signal_kind", "bar_minutes", "session",
     "benchmark_symbol", "entry", "universe", "data_cutoff", "hypotheses", "families",
     "inference", "control", "overlap", "score", "simulation", "notes", "status",
-    "signal_name", "signal_description",
+    "signal_name", "signal_description", "abnormal_return",
 }
 _HYP = {
     "id", "event_type", "signal_id", "target", "horizons", "primary", "direction", "family",
@@ -40,6 +40,7 @@ DEFAULTS = {
                 "slot_window": 12, "caliper": 0.25, "trigger_lookback_bars": 6,
                 "rival_min_distinct": 20},
     "overlap": {"rule": "first"},
+    "abnormal_return": {"model": "market_adjusted", "estimation_days": 20, "estimation_min_days": 10},
     "score": {"min_names": 5, "n_groups": 5},
     "simulation": {"pilot_reps": 200, "final_reps": 2000, "pilot_seed": 101, "final_seed": 202},
 }
@@ -91,6 +92,8 @@ def validate_plan(plan: dict) -> dict:
         raise PlanError("same_close yalnizca gunluk barlarda kullanilir")
     if p["control"]["n_nearest"] < p["control"]["min_controls"]:
         raise PlanError("control.n_nearest, min_controls degerinden kucuk olamaz")
+    if p["abnormal_return"]["model"] not in {"market_adjusted", "market_model"}:
+        raise PlanError("abnormal_return.model 'market_adjusted' ya da 'market_model' olmali")
     if p["control"]["match"] not in CONTROL_MATCH:
         raise PlanError(f"control.match su degerlerden biri olmali: {sorted(CONTROL_MATCH)}")
     fams = _req(p, "families", "plan")

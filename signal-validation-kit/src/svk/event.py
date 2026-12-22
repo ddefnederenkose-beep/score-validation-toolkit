@@ -38,10 +38,22 @@ class Grid:
         self.r_cc = cc
         b = plan.get("benchmark_symbol")
         self.has_bench = b in panel.sidx
+        self.market_model = plan["abnormal_return"]["model"] == "market_model"
         if self.has_bench:
             bi = panel.sidx[b]
-            self.ar_oc = self.r_oc - self.r_oc[bi][None]
-            self.car_c, self.car_n = _cum(self.r_cc - self.r_cc[bi][None])
+            x_oc, x_cc = self.r_oc[bi][None], self.r_cc[bi][None]
+            self.x_oc = np.broadcast_to(x_oc, self.r_oc.shape)
+            both = np.isfinite(self.r_cc) & np.isfinite(x_cc)
+            y = np.where(both, self.r_cc, np.nan)
+            x = np.where(both, x_cc, np.nan)
+            self.cy, self.car_n = _cum(y)
+            self.cx, _ = _cum(x)
+            S = panel.c.shape[0]
+            if self.market_model:
+                self.alpha, self.beta = self._market_model(x, y, plan["abnormal_return"])
+            else:                       # piyasaya gore duzeltilmis: alfa 0, beta 1
+                shape = (S, self.C) if panel.daily else (S, panel.c.shape[1])
+                self.alpha, self.beta = np.zeros(shape), np.ones(shape)
         self.busy = None
         # basit tetik olcusu: barin araligi / onceki n barin ortalama araligi (ayni seans icinde)
         n = plan["control"]["trigger_lookback_bars"]
@@ -54,6 +66,34 @@ class Grid:
                 full = (nr[:, :, n:-1] - nr[:, :, :-n - 1]) == n
                 ratio[:, :, n:] = np.where(full & (prev > 0), rng_[:, :, n:] / prev, np.nan)
         self.ratio = ratio
+
+    def _market_model(self, x, y, cfg):
+        """Her sembol ve gun icin alfa ve beta: yalnizca onceki ``estimation_days`` gunun bar
+        getirileriyle (gunlukte gunluk getirilerle) en kucuk kareler. Olay gununun kendisi ve
+        sonrasi tahmine girmez. Yeterli gecmis yoksa NaN."""
+        L, need = cfg["estimation_days"], cfg["estimation_min_days"]
+        ok = np.isfinite(x) & np.isfinite(y)
+        z = lambda a: np.where(ok, a, 0.0)                                   # noqa: E731
+        parts = [ok.astype(float), z(x), z(y), z(x * x), z(x * y)]
+        if self.p.daily:                 # eksen: sutun = gun
+            parts = [a[:, 0, :] for a in parts]
+        else:                            # eksen: satir = gun; gun ici toplam
+            parts = [a.sum(axis=2) for a in parts]
+        days = (parts[0] > 0).astype(float)
+        T = parts[0].shape[1]
+        idx = np.arange(T)
+        lo = np.maximum(idx - L, 0)
+
+        def win(a):
+            c = np.concatenate([np.zeros((a.shape[0], 1)), np.cumsum(a, axis=1)], axis=1)
+            return c[:, idx] - c[:, lo]
+
+        n, sx, sy, sxx, sxy, nd = (win(a) for a in parts + [days])
+        with np.errstate(invalid="ignore", divide="ignore"):
+            var = sxx - sx * sx / n
+            beta = np.where((nd >= need) & (var > 0), (sxy - sx * sy / n) / var, np.nan)
+            alpha = (sy - beta * sx) / n
+        return alpha, beta
 
     def mark_events(self, loc: pd.DataFrame, kmax: int):
         """Herhangi bir olayin sinyal barindan en uzun hedef penceresinin sonuna kadar olan
@@ -87,16 +127,27 @@ class Grid:
             return np.full(np.broadcast(rows, ce).shape, np.nan)
         end = np.minimum(ce + k, self.C)
         cec = np.minimum(ce, self.C - 1)
+        t = cec if self.p.daily else rows                  # tahminin ait oldugu gun
+        a, b = self.alpha[s, t], self.beta[s, t]
         if self.first_open:
-            n = self.car_n[s, rows, end] - self.car_n[s, rows, np.minimum(ce + 1, self.C)]
-            val = self.ar_oc[s, rows, cec] + self.car_c[s, rows, end] \
-                - self.car_c[s, rows, np.minimum(ce + 1, self.C)]
+            st = np.minimum(ce + 1, self.C)
+            n = self.car_n[s, rows, end] - self.car_n[s, rows, st]
+            val = (self.r_oc[s, rows, cec] - a - b * self.x_oc[s, rows, cec]) \
+                + (self.cy[s, rows, end] - self.cy[s, rows, st]) - a * (k - 1) \
+                - b * (self.cx[s, rows, end] - self.cx[s, rows, st])
             ok = (ce + k <= self.C) & (n == k - 1)
         else:
             n = self.car_n[s, rows, end] - self.car_n[s, rows, cec]
-            val = self.car_c[s, rows, end] - self.car_c[s, rows, cec]
+            val = (self.cy[s, rows, end] - self.cy[s, rows, cec]) - a * k \
+                - b * (self.cx[s, rows, end] - self.cx[s, rows, cec])
             ok = (ce + k <= self.C) & (n == k)
         return np.where(ok, val, np.nan)
+
+    def no_estimate(self, s, row, ce) -> bool:
+        """Piyasa modeli secili ve bu olay icin beta tahmini yoksa True."""
+        if not (self.market_model and self.has_bench):
+            return False
+        return not np.isfinite(self.beta[s, min(ce, self.C - 1) if self.p.daily else row])
 
     def clean(self, s, rows, ca, ce, k):
         """Pencere araligina (onceki pencerenin basindan sonraki pencerenin sonuna) hicbir olay
@@ -212,7 +263,8 @@ def event_effects(grid: Grid, ev: pd.DataFrame, target: str, k: int, plan: dict)
                 v = grid.car(s, one, np.array([ce]), k)[0]
                 if not np.isfinite(v):
                     reason = "PENDING" if _pending(p, row, ce, k) else (
-                        "NO_BENCHMARK" if not grid.has_bench else "DATA_GAP")
+                        "NO_BENCHMARK" if not grid.has_bench else
+                        "NO_ESTIMATION" if grid.no_estimate(s, row, ce) else "DATA_GAP")
                 elif direction not in (1, -1):
                     reason = "NO_DIRECTION"
                 else:
@@ -223,6 +275,7 @@ def event_effects(grid: Grid, ev: pd.DataFrame, target: str, k: int, plan: dict)
                 if not np.isfinite(post[0]) or not np.isfinite(own_car):
                     reason = "PENDING" if _pending(p, row, ce, k) else (
                         "NO_BENCHMARK" if target == "abs_car_vs_control" and not grid.has_bench
+                        else "NO_ESTIMATION" if target == "abs_car_vs_control" and grid.no_estimate(s, row, ce)
                         else "DATA_GAP")
                 elif target == "parkinson_delta_vs_control" and not np.isfinite(pre[0]):
                     reason = "NO_PRE_WINDOW"

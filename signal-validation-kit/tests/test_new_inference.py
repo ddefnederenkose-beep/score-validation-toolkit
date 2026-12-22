@@ -133,3 +133,87 @@ def test_race_needs_intraday_event_plan_with_control_target():
     plan["hypotheses"][0]["versus"] = "naive_trigger"
     with pytest.raises(PlanError):
         validate_plan(plan)
+
+
+def test_shuffle_audit_runs_on_given_data_and_refuses_events():
+    from svk.simulation import shuffle_audit
+    plan = copy.deepcopy(DEMO_PLANS["score"])
+    plan["inference"] = {"n_resamples": 99}
+    vp = validate_plan(plan)
+    panel, sig, _ = make_world(vp, {"kind": "score", "n_symbols": 12, "n_days": 30, "score_ic": 0.3}, 2)
+    assert analyze(vp, panel, sig)["any_reject"]                 # gercek skor bilgili
+    a = shuffle_audit(vp, panel, sig, 20, 5)
+    f = a["families"]["A"]
+    assert a["reps"] == 20 and f["false_rejects"] <= 4           # karistirinca bilgi kalmaz
+    assert shuffle_audit(vp, panel, sig, 20, 5) == a             # ayni tohum, ayni sonuc
+    ev = validate_plan(copy.deepcopy(DEMO_PLANS["anomaly"]))
+    with pytest.raises(ValueError):
+        shuffle_audit(ev, panel, sig, 1, 1)
+
+
+def test_hourly_scores_use_next_hour_bar_and_stop_at_session_end():
+    """Saatlik skor: giris, skorun damgalandigi saatten sonraki ilk tam saatlik bardir; ufuk
+    seans kapanisini asarsa kesit SESSION_END olarak sayilir, ertesi gune tasinmaz."""
+    plan = copy.deepcopy(DEMO_PLANS["score"])
+    plan.update(bar_minutes=60, plan_id="saatlik-v1")
+    plan["hypotheses"] = [{"id": "H1", "signal_id": "demo", "target": "ic", "horizons": [1, 3],
+                           "primary": 1, "direction": "positive", "family": "A", "min_days": 20}]
+    plan["inference"] = {"n_resamples": 199}
+    vp = validate_plan(plan)
+    panel, sig, _ = make_world(vp, {"kind": "score", "n_symbols": 15, "n_days": 30, "score_ic": 0.2}, 3)
+    assert panel.bars_per_day == 8 and not panel.daily
+    loc = locate(sig, panel, vp)
+    first = loc[loc["symbol"] == "S01"].sort_values("ts").iloc[0]
+    assert first["ts"].hour == 10 and first["ts"].minute == 59 and first["ce"] == 1   # 11:00 bari
+    res = analyze(vp, panel, sig)
+    m1, m3 = (next(m for m in res["members"] if m["horizon"] == k) for k in (1, 3))
+    # gunde 8 damga: sonuncusu kapanista (giris yok), 7 kesit 1 barlik, 5 kesit 3 barlik ufka sigar
+    assert m1["n"] == 30 * 7 and m3["n"] == 30 * 5 and m1["n_days"] == 30
+    assert m3["excluded"].get("SESSION_END") == 30 * 2
+    assert m1["decision"] == "reject" and m1["effect"] > 0.1
+    # elle: ilk gun, ilk kesit, 1 bar; giris 11:00 barinin acilisi, cikis ayni barin kapanisi
+    S = 15
+    v0 = sig[sig["ts"] == first["ts"]].set_index("symbol")["value"].reindex(panel.symbols[:S]).to_numpy()
+    ret = panel.c[:S, 0, 1] / panel.o[:S, 0, 1] - 1
+    from svk.event import Grid as G
+    from svk.score import cross_sections
+    cs = cross_sections(G(panel, vp), loc, [1], vp)
+    assert cs.iloc[0]["ic"] == pytest.approx(spearmanr(v0, ret).statistic, rel=1e-10)
+
+
+def test_market_model_matches_statsmodels_and_removes_beta_exposure():
+    """Piyasa modeli: alfa ve beta yalnizca onceki gunlerin bar getirilerinden; CAR, statsmodels
+    OLS ile ayri hesaplanan degere esit. Beta 1 varsayimi yuksek betali hissede endeks hareketini
+    anormal getiri sayar, piyasa modeli saymaz."""
+    sm = pytest.importorskip("statsmodels.api")
+    plan = copy.deepcopy(DEMO_PLANS["anomaly"])
+    plan["hypotheses"][0].update(target="car")
+    plan["abnormal_return"] = {"model": "market_model", "estimation_days": 10, "estimation_min_days": 10}
+    vp = validate_plan(plan)
+    panel, sig, _ = make_world(vp, {"n_days": 30, "n_symbols": 4}, 11)
+    g = Grid(panel, vp)
+    bi = panel.sidx["INDEX"]
+    s, row, ce, k = 1, 20, 40, 6
+    cc = panel.c[:, :, 1:] / panel.c[:, :, :-1] - 1
+    x, y = cc[bi, row - 10:row].ravel(), cc[s, row - 10:row].ravel()
+    fit = sm.OLS(y, sm.add_constant(x)).fit()
+    a, b = fit.params
+    assert g.alpha[s, row] == pytest.approx(a, rel=1e-8) and g.beta[s, row] == pytest.approx(b, rel=1e-8)
+    r_s = np.r_[panel.c[s, row, ce] / panel.o[s, row, ce] - 1, cc[s, row, ce:ce + k - 1]]
+    r_m = np.r_[panel.c[bi, row, ce] / panel.o[bi, row, ce] - 1, cc[bi, row, ce:ce + k - 1]]
+    got = g.car(s, np.array([row]), np.array([ce]), k)[0]
+    assert got == pytest.approx((r_s - a - b * r_m).sum(), rel=1e-8, abs=1e-14)
+    assert np.isnan(g.beta[s, :10]).all() and g.no_estimate(s, 5, ce)       # gecmis yetersiz
+    # hisse = 2 x endeks: piyasa modeli sifir, beta 1 varsayimi endeks getirisi kadar "anormal"
+    import dataclasses
+    twice = dataclasses.replace(panel)
+    for name in ("o", "h", "l", "c"):
+        arr = getattr(panel, name).copy()
+        arr[s] = 100 * (getattr(panel, name)[bi] / 1000) ** 2
+        setattr(twice, name, arr)
+    gm = Grid(twice, vp)
+    ga = Grid(twice, validate_plan(copy.deepcopy(DEMO_PLANS["anomaly"])))
+    car_m = gm.car(s, np.array([row]), np.array([ce]), k)[0]
+    car_a = ga.car(s, np.array([row]), np.array([ce]), k)[0]
+    # fiyatin karesi basit getiride tam 2 kat degildir (r kare terimi); kalan fark o kadardir
+    assert abs(car_m) < 1e-5 and abs(car_a) > 20 * abs(car_m)

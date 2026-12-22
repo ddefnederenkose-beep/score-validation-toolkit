@@ -101,8 +101,21 @@ def panel_from_arrays(symbols, days, plan, o, h, l, c) -> Panel:
     return Panel(list(symbols), days, bm, om, cm, o, h, l, c, end, plan["timezone"])
 
 
-def load_prices(path: str | Path, plan: dict) -> tuple[Panel, dict]:
-    """Fiyat dosyasini okur; (Panel, kalite sayaclari) dondurur."""
+def load_calendar(path: str | Path) -> np.ndarray:
+    """Islem takvimi: ``date`` sutunlu CSV, her satir bir islem gunu."""
+    df = _read_csv(path, ["date"], "takvim")
+    d = pd.to_datetime(df["date"].str.strip(), errors="coerce", format="ISO8601")
+    if d.isna().any() or d.empty:
+        raise InputError("BAD_CALENDAR", "takvim: okunamayan ya da bos tarih")
+    return np.array(sorted(d.dt.normalize().unique()), dtype="datetime64[D]")
+
+
+def load_prices(path: str | Path, plan: dict, calendar: str | Path | None = None) -> tuple[Panel, dict]:
+    """Fiyat dosyasini okur; (Panel, kalite sayaclari) dondurur.
+
+    Takvim verilirse izgaranin gunleri fiyat dosyasindan degil takvimden gelir: takvimde olup
+    fiyati olmayan gun bos gun olarak izgarada kalir (pencereler ustunden atlayamaz), takvimde
+    olmayan gunun barlari atilir. Ikisi de sayilir."""
     df = _read_csv(path, PRICE_COLS, "fiyat")
     q = {"rows_in": len(df)}
     tz, bm = plan["timezone"], plan["bar_minutes"]
@@ -143,6 +156,19 @@ def load_prices(path: str | Path, plan: dict) -> tuple[Panel, dict]:
     q["rows_used"] = len(df)
     symbols = sorted(df["symbol"].unique())
     days = np.array(sorted(day.unique()), dtype="datetime64[D]")
+    if calendar is not None:
+        cal = load_calendar(calendar)
+        dd = day.to_numpy().astype("datetime64[D]")
+        on = np.isin(dd, cal)
+        q["off_calendar_bars"] = int((~on).sum())
+        cal = cal[(cal >= days[0]) & (cal <= days[-1])]
+        q["calendar_days"] = int(len(cal))
+        q["calendar_days_without_prices"] = int((~np.isin(cal, days)).sum())
+        df, day, slot = df[on], day[on], slot[on]
+        if df.empty or not len(cal):
+            raise InputError("NO_VALID_BARS", "fiyat: takvim gunlerinde gecerli bar yok")
+        q["rows_used"] = len(df)
+        days = cal
     B = 1 if bm == 1440 else (cm - om) // bm
     si = df["symbol"].map({s: i for i, s in enumerate(symbols)}).to_numpy()
     di = np.searchsorted(days, day.to_numpy().astype("datetime64[D]"))

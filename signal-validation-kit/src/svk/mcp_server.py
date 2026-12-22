@@ -47,6 +47,8 @@ class Workspace:
         lim = cfg.get("limits", {})
         self.max_bytes = int(lim.get("max_file_mb", 200)) * 1024 * 1024
         self.max_concurrent = int(lim.get("max_concurrent", 1))
+        # 0: sinir yok, analiz sunucu sureci icinde calisir
+        self.max_seconds = float(lim.get("max_run_seconds", 900))
         self.runs = self._inside(cfg.get("runs_dir", "runs"), must_exist=False)
         self.runs.mkdir(parents=True, exist_ok=True)
         self._sem = threading.Semaphore(self.max_concurrent)
@@ -78,10 +80,11 @@ class Workspace:
         if lk is None:
             raise ToolRefusal("UNKNOWN_LOCK")
         sig, px, lock = self._inside(ds["signals"]), self._inside(ds["prices"]), self._inside(lk)
+        cal = self._inside(ds["calendar"]) if ds.get("calendar") else None
         for f in (sig, px):
             if f.stat().st_size > self.max_bytes:
                 raise ToolRefusal("FILE_TOO_LARGE")
-        return sig, px, lock, bool(ds.get("synthetic", False))
+        return sig, px, lock, bool(ds.get("synthetic", False)), cal
 
     # --- calistirma kayitlari ---------------------------------------------------------------
     def run_dir(self, run_id: str) -> Path:
@@ -141,13 +144,13 @@ def summarize(res: dict, run_id: str) -> dict:
 
 def do_validate(ws: Workspace, dataset_id: str, lock_id: str) -> dict:
     from .io import InputError, load_prices, load_signals, locate
-    sig, px, lock, _ = ws.resolve(dataset_id, lock_id)
+    sig, px, lock, _, cal = ws.resolve(dataset_id, lock_id)
     try:
         plan, info = load_lock(lock)
     except LockError as e:
         return {"ok": False, "lock_state": "blocked", "error_code": e.code}
     try:
-        panel, pq = load_prices(px, plan)
+        panel, pq = load_prices(px, plan, cal)
         s, sq = load_signals(sig, plan)
     except InputError as e:
         return {"ok": False, "lock_state": "locked", "error_code": e.code}
@@ -162,11 +165,37 @@ def do_validate(ws: Workspace, dataset_id: str, lock_id: str) -> dict:
             "warnings": _warnings({"quality": {"prices": pq, "signals": sq}, "audit": 1})}
 
 
+_CODE_RE = re.compile(r"^(?:HATA|KILIT HATASI|ENGELLENDI) \[([A-Z_]+)\]", re.M)
+
+
+def _run_in_child(lock: Path, sig: Path, px: Path, synthetic: bool, d: Path, max_seconds: float,
+                  cal: Path | None = None) -> dict:
+    """Analizi ayri bir surecte, komut satirinin kendisiyle calistirir. Sure sinirini asan surec
+    sonlandirilir. Alt surecin ciktisi MCP kanalina karismaz; hata metninden yalnizca koseli
+    parantez icindeki hata kodu okunur."""
+    import subprocess
+    import sys
+    out_json = d / "result.json"
+    cmd = [sys.executable, "-m", "svk.cli", "run", "--lock", str(lock), "--signals", str(sig),
+           "--prices", str(px), "--out", str(d / "report.html"), "--json", str(out_json), "--run-id", d.name]
+    try:
+        r = subprocess.run(cmd + (["--synthetic"] if synthetic else [])
+                           + (["--calendar", str(cal)] if cal else []), stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=max_seconds,
+                           text=True, encoding="utf-8", errors="replace")
+    except subprocess.TimeoutExpired:
+        raise ToolRefusal("TIMEOUT") from None
+    if r.returncode in (0, 2) and out_json.is_file():
+        return json.loads(out_json.read_text(encoding="utf-8"))
+    m = _CODE_RE.search(r.stderr or "")
+    raise ToolRefusal(m.group(1) if m else ("INPUT_ERROR" if r.returncode == 1 else "INTERNAL_ERROR"))
+
+
 def do_run(ws: Workspace, dataset_id: str, lock_id: str, wait: bool = False) -> dict:
     from .runner import run
-    sig, px, lock, synthetic = ws.resolve(dataset_id, lock_id)
+    sig, px, lock, synthetic, cal = ws.resolve(dataset_id, lock_id)
     key = {"lock": sha256_file(lock), "signals": sha256_file(sig), "prices": sha256_file(px),
-           "svk": __version__}
+           "svk": __version__, **({"calendar": sha256_file(cal)} if cal else {})}
     run_id = "r" + sha256_bytes(canonical(key))[:15]
     with ws._mutex:
         try:
@@ -184,10 +213,13 @@ def do_run(ws: Workspace, dataset_id: str, lock_id: str, wait: bool = False) -> 
             from .report import render
             try:
                 ws._write_status(run_id, status="running")
-                res = run(lock_path=lock, signals=sig, prices=px, synthetic=synthetic)
-                res["run_id"] = run_id
                 d = ws.run_dir(run_id)
-                (d / "report.html").write_text(render(res), encoding="utf-8")
+                if ws.max_seconds:
+                    res = _run_in_child(lock, sig, px, synthetic, d, ws.max_seconds, cal)
+                else:
+                    res = run(lock_path=lock, signals=sig, prices=px, synthetic=synthetic, calendar=cal)
+                    res["run_id"] = run_id
+                    (d / "report.html").write_text(render(res), encoding="utf-8")
                 (d / "summary.json").write_text(json.dumps(summarize(res, run_id)), encoding="utf-8")
                 ws._write_status(run_id, status=res["status"],
                                  **({"error_code": res["lock"]["code"]} if res["status"] == "blocked" else {}))

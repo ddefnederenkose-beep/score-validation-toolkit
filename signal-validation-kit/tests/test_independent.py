@@ -109,3 +109,30 @@ def test_null_world_false_positive_rate_small_run():
     plan = validate_plan(DEMO_PLANS["anomaly"])
     r = fpr_audit(plan, {}, 200, 9)["families"]["A"]
     assert r["ci"][0] <= 0.05
+
+
+def test_decay_uses_common_sample_and_matches_pandas():
+    """Sonumlenme: yalnizca butun ufuklarin hesaplanabildigi kesitler; ortalama, pandas ile ayri
+    hesaplanan gunluk IC'lerin ayni gunlerdeki ortalamasina esittir."""
+    import copy
+
+    from scipy.stats import spearmanr
+
+    from svk.cli import DEMO_PLANS
+    from svk.contracts import validate_plan
+    from svk.runner import analyze
+    from svk.synth import make_world
+
+    vp = validate_plan(copy.deepcopy(DEMO_PLANS["score"]))
+    panel, sig, _ = make_world(vp, {"kind": "score", "n_symbols": 12, "n_days": 30, "score_ic": 0.1}, 8)
+    res = analyze(vp, panel, sig)
+    dc = next(d for d in res["decay"] if d["hypothesis"] == "H1")
+    S = 12
+    val = sig.pivot(index="ts", columns="symbol", values="value").to_numpy()
+    o, c = panel.o[:S, 0, :].T, panel.c[:S, 0, :].T
+    D = val.shape[0] - 5                                   # 5 gunluk ufkun olustugu gunler
+    assert dc["n_common"] == D and [r["n_own"] for r in dc["rows"]] == [val.shape[0] - 1, D]
+    for r in dc["rows"]:
+        k = r["k"]
+        ics = [spearmanr(val[d], c[d + k] / o[d + 1] - 1).statistic for d in range(D)]
+        assert r["mean"] == pytest.approx(np.mean(ics), rel=1e-9)

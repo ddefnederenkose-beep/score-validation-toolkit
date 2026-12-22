@@ -33,7 +33,7 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False) -> dic
     grid = Grid(panel, plan)
     loc = locate(sig, panel, plan)
     inf = plan["inference"]
-    members, flow = [], {}
+    members, flow, decay = [], {}, []
     kmax = max(k for h in plan["hypotheses"] for k in h["horizons"])
     if plan["signal_kind"] == "event":
         grid.mark_events(loc, kmax)
@@ -85,6 +85,14 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False) -> dic
             sign = -1.0 if h.get("higher_is") == "bad" else 1.0
             cs = cross_sections(grid, sub, h["horizons"], plan, sign)
             col = "ic" if h["target"] == "ic" else "spread"
+            if len(h["horizons"]) > 1 and not light:
+                # sonumlenme: butun ufuklarin hesaplanabildigi ortak kesitlerde ortalama
+                piv = cs[cs["status"] == ""].pivot(index=["row", "ce"], columns="k", values=col)
+                piv = piv.reindex(columns=h["horizons"]).dropna()
+                decay.append({"hypothesis": h["id"], "target": h["target"], "n_common": int(len(piv)),
+                              "rows": [{"k": int(k), "mean": float(piv[k].mean()) if len(piv) else None,
+                                        "n_own": int(((cs["k"] == k) & (cs["status"] == "")).sum())}
+                                       for k in h["horizons"]]})
             for k in h["horizons"]:
                 g = cs[cs["k"] == k]
                 good = g[g["status"] == ""]
@@ -148,6 +156,7 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False) -> dic
     out["flow"] = flow
     if plan["signal_kind"] == "score":
         out["staleness"] = staleness(sig)
+        out["decay"] = decay
     else:
         out["event_types"] = dict(Counter(loc["event_type"]))
     return out
@@ -165,7 +174,7 @@ def _headline(members: list[dict]) -> str:
 
 
 def run(*, lock_path=None, plan_path=None, signals, prices, exploratory: bool = False,
-        synthetic: bool = False, audit: dict | None = None) -> dict:
+        synthetic: bool = False, audit: dict | None = None, calendar=None) -> dict:
     """Dosyalardan tam calistirma. Kilit denetimi basarisizsa sonuc uretmez; ``blocked``
     durumunda bir sonuc nesnesi dondurur (rapor kirmizi uyariyla yazilir)."""
     import json
@@ -176,6 +185,8 @@ def run(*, lock_path=None, plan_path=None, signals, prices, exploratory: bool = 
             "data_label": "SENTETİK" if synthetic else "GERÇEK",
             "signals_sha256": sha256_file(signals), "prices_sha256": sha256_file(prices),
             "signals_name": Path(signals).name, "prices_name": Path(prices).name}
+    if calendar:
+        meta.update(calendar_name=Path(calendar).name, calendar_sha256=sha256_file(calendar))
     if exploratory:
         plan = validate_plan(json.loads(Path(plan_path).read_text(encoding="utf-8")))
         lock = {"state": "exploratory", "plan_id": plan["plan_id"]}
@@ -186,7 +197,7 @@ def run(*, lock_path=None, plan_path=None, signals, prices, exploratory: bool = 
         except LockError as e:
             return {"status": "blocked", "meta": meta, "decision": "blocked",
                     "lock": {"state": "blocked", "code": e.code, "message": str(e), **e.detail}}
-    panel, pq = load_prices(prices, plan)
+    panel, pq = load_prices(prices, plan, calendar)
     sig, sq = load_signals(signals, plan)
     res = analyze(plan, panel, sig)
     res.update(status="completed", meta=meta, lock=lock, plan=plan,

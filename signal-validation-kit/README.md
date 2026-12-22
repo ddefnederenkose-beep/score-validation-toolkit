@@ -21,6 +21,9 @@ python -m venv .venv
 .venv/bin/pip install ".[mcp]"     # MCP bağlantısıyla birlikte
 ```
 
+Denenmiş sürümlerin birebir aynısını kurmak için: `.venv/bin/pip install -r requirements-lock.txt`
+ve ardından `.venv/bin/pip install --no-deps .` (liste Python 3.13 ile, MCP dahil üretildi).
+
 Kullanılan sürümler ve lisanslar: [docs/bagimliliklar.md](docs/bagimliliklar.md).
 
 ## Beş dakikada ilk rapor
@@ -50,11 +53,16 @@ rapora girer; birkaç dakika sürer.
    svk audit --lock locks/plan.lock --out audit.json          # pilot
    svk audit --lock locks/plan.lock --out audit.json --final  # nihai tekrar sayısı
    ```
+   Skor verisinde `--signals scores.csv --prices bars.csv` eklenirse, kendi verinizde kesit içi
+   karıştırma denetimi de yapılır: skorlar her kesitte hisseler arasında rastgele dağıtılır ve
+   yöntemin bilgisiz skoru ne sıklıkla doğruladığı sayılır. Gerçek sonuca bakmaz.
 4. **Çalıştırın.**
    ```
    svk run --lock locks/plan.lock --signals events.csv --prices bars.csv \
            --audit audit.json --out report.html
    ```
+   İşlem takvimi dosyanız varsa `--calendar takvim.csv` ekleyin (tek sütun: `date`). O zaman
+   fiyatı hiç olmayan bir işlem günü boş gün olarak tutulur ve raporda sayılır.
 
 | Çıkış kodu | Anlamı |
 |---|---|
@@ -97,6 +105,10 @@ svk mcp --config local.json
 Asistan yalnızca ayar dosyasında kayıtlı veri kümesi ve kilit kimliklerini kullanabilir. Dosya
 yolu, URL ya da komut kabul edilmez. Plan yazamaz, kilit oluşturamaz, ufuk değiştiremez.
 
+Analiz ayrı bir süreçte çalışır. `limits.max_run_seconds` (varsayılan 900) aşılırsa süreç
+sonlandırılır ve durum `error`, kod `TIMEOUT` olur. Veri kümesi kaydına isteğe bağlı `calendar`
+alanı eklenebilir.
+
 **Veri sınırı:** yerel çalışmak, asistanın gördüğü özetin kurum içinde kaldığını garanti etmez.
 Özet (karar, sayımlar, etki büyüklüğü) istemcinin bağlı olduğu modele gider. Kurum izin vermediyse
 dış model istemcisinde yalnızca sentetik örnek kullanın; kurum verisi için komut satırını seçin.
@@ -117,7 +129,10 @@ dış model istemcisinde yalnızca sentetik örnek kullanın; kurum verisi için
 
 ## Bilinen sınırlar
 
-- Anormal getiri piyasaya göre düzeltilmiş modeldir (beta 1). Piyasa modeli yok.
-- İşlem takvimi fiyat dosyasındaki günlerden çıkarılır.
+- Anormal getiri varsayılan olarak piyasaya göre düzeltilmiş modeldir (beta 1). Planda
+  `abnormal_return.model: market_model` seçilirse alfa ve beta önceki günlerden tahmin edilir;
+  ilk günlerdeki olaylar tahmin yapılamadığı için dışarıda kalır.
+- Takvim dosyası verilmezse işlem günleri fiyat dosyasından çıkarılır. Yarım gün için ayrı seans
+  saati tanımı yoktur; eksik barlar olarak görünür.
 - Fiyat hareketinin kendisinden türeyen alarmlarda oynaklık hedefi alarmın ek bilgisini ayıramaz.
   Ayrıntı ve ölçüm: [docs/plan-degerlendirmesi.md](docs/plan-degerlendirmesi.md).

@@ -15,6 +15,7 @@ REASONS = {
     "OUT_OF_SESSION": "Sinyal seans kapanışından sonra geldi; pencere sonraki seansa taşınmaz",
     "LEAK_AFTER_ENTRY": "Sinyal giriş fiyatından sonra kullanılabilir oldu (sızıntı)",
     "OVERLAP": "Aynı sembol ve türde önceki olayın penceresiyle çakışıyor",
+    "NO_ESTIMATION": "Piyasa modeli için yeterli geçmiş yok (beta tahmin edilemedi)",
     "SESSION_END": "Hedef pencere seans kapanışını aşıyor",
     "PENDING": "Hedef pencere henüz oluşmadı (bekliyor)",
     "DATA_GAP": "Pencerede eksik bar var",
@@ -161,6 +162,21 @@ def _audit_html(a):
                          _Raw(f'<span class="pill {cls}">{lab}</span>')])
     h = f'<p>Etkisiz sentetik dünyalarda bütün karar süreci {E(str(a.get("label", "")))} tekrar edildi. Yanlış pozitif, ailede en az bir hipotezin doğrulanmış sayılmasıdır.</p>'
     h += _table(["Etkisiz dünya", "Aile", "Tekrar", "Yanlış ret", "Oran", "%95 aralık", "Eşik", "Sonuç"], rows, (2, 3, 4, 5, 6))
+    if a.get("data_placebo"):
+        dp = a["data_placebo"]
+        prow = []
+        for f, r in dp["families"].items():
+            lab, cls = verdict[r["verdict"]]
+            if r["verdict"] == "fail" and r["ci"][0] <= r["alpha"]:
+                lab, cls = "Eşiğin üstünde; aralık eşiği içeriyor", "wait"
+            prow.append([f, dp["reps"], r["false_rejects"], _pct(r["rate"]),
+                         f'{_pct(r["ci"][0])} – {_pct(r["ci"][1])}', _pct(r["alpha"]),
+                         _Raw(f'<span class="pill {cls}">{lab}</span>')])
+        h += ("<h3>Kendi veride kesit içi karıştırma</h3><p>Çalışılan verinin kendisinde, her kesitte skorlar hisseler "
+              "arasında rastgele dağıtıldı ve karar süreci yeniden çalıştırıldı. Getiriler gerçek kalır, skor ile hisse "
+              "arasındaki bağ kopar. Bu denetim gerçek sonuca bakmaz.</p>"
+              + _table(["Aile", "Tekrar", "Yanlış ret", "Oran", "%95 aralık", "Eşik", "Sonuç"], prow, (1, 2, 3, 4, 5))
+              + '<p class="mut">Karıştırma her kesitte bağımsızdır; skorun günden güne kalıcılığını korumaz.</p>')
     for name, note in a.get("notes", {}).items():
         h += f'<p class="mut"><b>{E(name)}:</b> {E(note)}</p>'
     if a.get("power"):
@@ -250,6 +266,11 @@ def render(res: dict) -> str:
     # veri kalitesi
     pq, sq, flow = res["quality"]["prices"], res["quality"]["signals"], res["flow"]
     p.append("<h2>Veri kalitesi ve örneklem akışı</h2>")
+    if "calendar_days" in pq:
+        cls_ = "wait" if pq["calendar_days_without_prices"] or pq["off_calendar_bars"] else "ok"
+        p.append(f'<div class="box {cls_}"><b>İşlem takvimi dosyası kullanıldı.</b> Fiyat aralığındaki takvim günü: {pq["calendar_days"]}. '
+                 f'Takvimde olup fiyatı olmayan gün: {pq["calendar_days_without_prices"]} (boş gün olarak tutuldu, pencereler üstünden atlamaz). '
+                 f'Takvimde olmayan günlere ait atılan bar: {pq["off_calendar_bars"]}.</div>')
     p.append(_table(["Fiyat dosyası", "Sayı"], [
         ["Gelen satır", pq["rows_in"]], ["Kullanılan bar", pq["rows_used"]],
         ["Okunamayan zaman damgası", pq["bad_timestamps"]], ["Saat dilimi olmayan damga (plan saat dilimi varsayıldı)", pq["naive_timestamps"]],
@@ -286,6 +307,28 @@ def render(res: dict) -> str:
                      _num(m["p"]), _num(m.get("p_adj")), _Raw(f'<span class="pill {c}">{lab}</span>')])
     p.append(_table(["Hipotez", "Ufuk (bar)", "Örnek", "Gün", "Etki", "%95 aralık", "Ham p", "Düzeltilmiş p", "Karar"], rows, (2, 3, 4, 5, 6, 7)))
     p.append('<p class="mut">Örnek: olay çalışmasında olay sayısı, skor çalışmasında kesit sayısı. Hesaplanamayan ya da verisi yetersiz üyeler aile boyutunu azaltmaz. Sonuç nedensellik göstermez.</p>')
+    for dc in res.get("decay") or []:
+        if not dc["n_common"]:
+            continue
+        vals = [r["mean"] for r in dc["rows"]]
+        top = max(abs(v) for v in vals) or 1.0
+        W, H, n = 420, 150, len(vals)
+        xs = [50 + i * (W - 80) / max(n - 1, 1) for i in range(n)]
+        ys = [H / 2 - v / top * (H / 2 - 24) for v in vals]
+        svg = (f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Ufka göre ortalama" style="max-width:{W}px">'
+               f'<line x1="30" y1="{H / 2}" x2="{W - 10}" y2="{H / 2}" stroke="#5b6672" stroke-dasharray="4 3"/>'
+               + (f'<polyline fill="none" stroke="#14202b" stroke-width="2" points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in zip(xs, ys))}"/>' if n > 1 else "")
+               + "".join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4" fill="#14202b"/>'
+                         f'<text x="{x:.1f}" y="{H - 4}" font-size="12" text-anchor="middle" fill="#5b6672">{r["k"]} bar</text>'
+                         f'<text x="{x:.1f}" y="{y - 9:.1f}" font-size="12" text-anchor="middle" fill="#14202b">{_num(v, 4)}</text>'
+                         for x, y, v, r in zip(xs, ys, vals, dc["rows"])) + "</svg>")
+        p.append(f'<h3>Sönümlenme: {E(dc["hypothesis"])}, ortak örneklem</h3>'
+                 f'<p>Bütün ufukların hesaplanabildiği aynı {dc["n_common"]} kesitte, ufka göre ortalama '
+                 f'{"IC" if dc["target"] == "ic" else "dilim farkı"}. Ufuklar aynı kesitlerle karşılaştırıldığı için fark örneklem '
+                 'değişiminden gelmez.</p>' + svg
+                 + _table(["Ufuk (bar)", "Ortak kesitte ortalama", "Ortak kesit", "Ufkun kendi kesit sayısı"],
+                          [[r["k"], _num(r["mean"], 5), dc["n_common"], r["n_own"]] for r in dc["rows"]], (0, 1, 2, 3))
+                 + '<p class="mut">Betimleyicidir, ayrı bir test değildir; karar yukarıdaki tablodadır.</p>')
     vs = [m for m in res["members"] if m.get("versus")]
     if vs:
         v0 = vs[0]["versus"]
@@ -313,8 +356,11 @@ def render(res: dict) -> str:
         p.append("<h3>Hipotez bazında dışlananlar</h3>" + _table(["Hipotez", "Ufuk", "Gerekçe", "Sayı"], ex, (1, 3)))
     p.append("<h2>Yöntem denetimi</h2>" + _audit_html(res.get("audit")))
     p.append("<h2>Yöntem sınırları</h2><ul>"
-             "<li>Anormal getiri, hisse getirisi eksi endeks getirisidir (beta 1 varsayımı). Piyasa modeli bu sürümde yok.</li>"
-             "<li>İşlem takvimi fiyat dosyasındaki günlerden çıkarılır. Yarım gün ve işlem durması eksik bar olarak görünür ve sayılır.</li>"
+             + ("<li>Anormal getiri piyasa modeliyle hesaplandı: hisse getirisi eksi (alfa + beta × endeks getirisi). Alfa ve beta her olay için yalnızca önceki "
+                f'{plan["abnormal_return"]["estimation_days"]} günün getirilerinden tahmin edilir; olay günü tahmine girmez.</li>'
+                if plan["abnormal_return"]["model"] == "market_model" else
+                "<li>Anormal getiri, hisse getirisi eksi endeks getirisidir (beta 1 varsayımı). Piyasa modeli planda <code>abnormal_return.model: market_model</code> ile seçilebilir.</li>") + 
+             "<li>İşlem takvimi, verilmişse takvim dosyasından, verilmemişse fiyat dosyasındaki günlerden alınır. Takvim verilmezse fiyatı hiç olmayan bir işlem günü fark edilmez. Yarım gün ve işlem durması eksik bar olarak görünür ve sayılır.</li>"
              "<li>Kontrol pencereleri yalnızca geçmişten seçilir. Alarmı tetikleyen fiyat hareketinin kendisi oynaklığı yükseltiyorsa, eşleştirme kuralı bunu tam ayıramayabilir; yöntem denetimindeki tetiklenen alarm dünyasına bakın. Böyle alarmlarda hipoteze <code>versus: naive_trigger</code> eklenerek alarm basit bir rakip kuralla yarıştırılabilir.</li>"
              "<li>Tavan ya da taban kilitli barlarda yüksek ve düşük eşittir, Parkinson oynaklığı sıfır çıkar.</li></ul>")
     p.append(_repro(res) + "</main></body></html>")
@@ -325,6 +371,7 @@ def _repro(res):
     m = res["meta"]
     return "<h2>Tekrar üretim bilgisi</h2>" + _table(["Alan", "Değer"], [
         ["Sinyal dosyası", m["signals_name"]], ["Sinyal özeti (SHA-256)", _Raw(f'<code>{E(m["signals_sha256"])}</code>')],
+        *([["Takvim dosyası", m["calendar_name"]], ["Takvim özeti (SHA-256)", _Raw(f'<code>{E(m["calendar_sha256"])}</code>')]] if m.get("calendar_sha256") else []),
         ["Fiyat dosyası", m["prices_name"]], ["Fiyat özeti (SHA-256)", _Raw(f'<code>{E(m["prices_sha256"])}</code>')],
         ["Ortam", f'Python {m["python"]}, numpy {m["numpy"]}, pandas {m["pandas"]}'],
         ["Çalıştırma kimliği", res.get("run_id", "–")]])

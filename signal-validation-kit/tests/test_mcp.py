@@ -134,6 +134,7 @@ def test_failure_log_and_status_carry_no_raw_data(ws_dir, monkeypatch, caplog):
 
     monkeypatch.setattr(svk.runner, "run", boom)
     ws = Workspace(config)
+    ws.max_seconds = 0                      # sunucu sureci icinde calistir ki sahte hata devreye girsin
     with caplog.at_level("DEBUG"):
         r = do_run(ws, "demo-anomali", "demo-anomaly-v1", wait=True)
     assert r["status"] == "error"
@@ -141,3 +142,19 @@ def test_failure_log_and_status_carry_no_raw_data(ws_dir, monkeypatch, caplog):
     for text in (caplog.text, status_text, json.dumps(do_summary(ws, r["run_id"]))):
         assert "GIZLI" not in text and "101.25" not in text and "S01" not in text
     assert "ValueError" in caplog.text and "INTERNAL_ERROR" in status_text
+
+
+def test_time_limit_stops_the_run(ws_dir, tmp_path):
+    """Sure siniri: analiz ayri surecte calisir; siniri asan surec sonlandirilir ve durum
+    TIMEOUT olur. Sinir yeterliyken ayni girdiler normal tamamlanir."""
+    config, out, res = ws_dir
+    cfg = json.loads(config.read_text(encoding="utf-8"))
+    cfg["limits"], cfg["runs_dir"] = {"max_run_seconds": 0.05}, "runs-kisa"
+    short = tmp_path / "short.json"
+    short.write_text(json.dumps(cfg), encoding="utf-8")
+    ws = Workspace(short)
+    r = do_run(ws, "demo-anomali", "demo-anomaly-v1", wait=True)
+    assert r["status"] == "error" and ws.status(r["run_id"])["error_code"] == "TIMEOUT"
+    ok = do_run(Workspace(config), "demo-anomali", "demo-anomaly-v1", wait=True)
+    assert ok["status"] == "completed"
+    assert do_summary(Workspace(config), ok["run_id"])["decision"] == res["decision"]

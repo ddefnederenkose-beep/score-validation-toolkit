@@ -147,3 +147,25 @@ def test_quality_counts(world):
     assert (q["duplicate_bars"], q["invalid_ohlc"]) == (1, 1)
     assert q["naive_timestamps"] == 1
     assert q["outside_session_grid"] == 1
+
+
+def test_calendar_keeps_missing_day_as_gap_and_drops_off_calendar_bars(world):
+    """Takvim dosyasi: fiyati olmayan islem gunu izgarada bos gun olarak kalir; takvimde olmayan
+    gunun barlari atilir. Takvimsiz okumada eksik gun fark edilmez."""
+    plan, tmp, _ = world
+    panel, sig, _ = make_world(plan, {"n_days": 8, "n_symbols": 2, "event_rate": 0.0}, 3)
+    _, pp = write_csv(panel, sig, plan, tmp / "uzun", "event")
+    df = pd.read_csv(pp)
+    day = df["timestamp"].str[:10]
+    days = sorted(day.unique())
+    missing, extra = days[3], days[5]
+    df[day != missing].to_csv(pp, index=False)
+    cal = tmp / "takvim.csv"
+    pd.DataFrame({"date": [d for d in days if d != extra]}).to_csv(cal, index=False)
+    p0, q0 = load_prices(pp, plan)
+    p1, q1 = load_prices(pp, plan, cal)
+    assert len(p0.days) == len(days) - 1 and "calendar_days" not in q0
+    assert q1["calendar_days"] == len(days) - 1 and q1["calendar_days_without_prices"] == 1
+    assert q1["off_calendar_bars"] == int((day == extra).sum())
+    i = list(p1.days.astype(str)).index(missing)
+    assert np.isnan(p1.c[:, i, :]).all() and extra not in set(p1.days.astype(str))

@@ -11,6 +11,9 @@ Geliştirme ve testlerin çalıştığı ortam (21 Aralık 2026): Python 3.13.18
 | statsmodels | 0.15.0 | BSD-3-Clause | Holm ve HAC sonuçlarını bağımsız karşılaştırma | yalnızca test |
 | pytest | 9.1.1 | MIT | Testler | yalnızca test |
 
+Dolaylı bağımlılıklar dahil birebir sürümler `requirements-lock.txt` dosyasındadır (22 Aralık 2026,
+temiz kurulumdan alındı).
+
 Lisans bilgileri paketlerin kendi beyanlarıdır; kurum içi kullanım öncesi lisans dosyaları ayrıca
 doğrulanmalıdır. Çekirdek, `mcp` kurulmadan kurulur ve çalışır.
 

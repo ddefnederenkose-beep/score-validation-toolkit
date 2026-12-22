@@ -141,7 +141,9 @@ def cmd_run(a) -> int:
     from .runner import run
     audit = json.loads(Path(a.audit).read_text(encoding="utf-8")) if a.audit else None
     res = run(lock_path=a.lock, plan_path=a.plan, signals=a.signals, prices=a.prices,
-              exploratory=a.exploratory, synthetic=a.synthetic, audit=audit)
+              exploratory=a.exploratory, synthetic=a.synthetic, audit=audit, calendar=a.calendar)
+    if a.run_id:
+        res["run_id"] = a.run_id
     _write_report(res, Path(a.out))
     if a.json:
         Path(a.json).write_text(json.dumps(res, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
@@ -159,6 +161,14 @@ def cmd_audit(a) -> int:
     seed = sim["final_seed"] if a.final else sim["pilot_seed"]
     audit = default_audit(plan, reps, seed, not a.no_power)
     audit["label"] = f"{reps} ({'nihai' if a.final else 'pilot'} tohum {seed})"
+    if a.signals and a.prices:
+        from .io import load_prices, load_signals
+        from .simulation import shuffle_audit
+        panel, _ = load_prices(a.prices, plan)
+        sig, _ = load_signals(a.signals, plan)
+        audit["data_placebo"] = shuffle_audit(plan, panel, sig, a.shuffle_reps, seed)
+        for f, r in audit["data_placebo"]["families"].items():
+            print(f"kendi veride kesit ici karistirma / aile {f}: {r['false_rejects']}/{a.shuffle_reps} = {r['rate']:.3f}  {r['verdict']}")
     Path(a.out).write_text(json.dumps(audit, ensure_ascii=False, indent=1), encoding="utf-8")
     for n, w in audit["null_worlds"].items():
         for f, r in w["families"].items():
@@ -198,6 +208,8 @@ def main(argv=None) -> int:
     s.add_argument("--prices", required=True)
     s.add_argument("--out", required=True)
     s.add_argument("--json")
+    s.add_argument("--calendar", help="islem takvimi (date sutunlu CSV); verilmezse gunler fiyat dosyasindan cikarilir")
+    s.add_argument("--run-id", help=argparse.SUPPRESS)
     s.add_argument("--audit")
     s.add_argument("--exploratory", action="store_true")
     s.add_argument("--synthetic", action="store_true")
@@ -208,6 +220,9 @@ def main(argv=None) -> int:
     s.add_argument("--reps", type=int)
     s.add_argument("--final", action="store_true")
     s.add_argument("--no-power", action="store_true")
+    s.add_argument("--signals", help="verilirse (fiyatla birlikte) kendi veride kesit ici karistirma denetimi eklenir; yalnizca skor")
+    s.add_argument("--prices")
+    s.add_argument("--shuffle-reps", type=int, default=200)
     s.set_defaults(fn=cmd_audit)
     s = sub.add_parser("mcp", help="yerel MCP sunucusunu (stdio) baslatir")
     s.add_argument("--config", required=True)
@@ -223,7 +238,8 @@ def main(argv=None) -> int:
         print(f"KILIT HATASI [{e.code}]: {e}", file=sys.stderr)
         return 2
     except (PlanError, InputError, FileNotFoundError, json.JSONDecodeError) as e:
-        print(f"HATA: {e}", file=sys.stderr)
+        code = getattr(e, "code", None)
+        print(f"HATA [{code}]: {e}" if code else f"HATA: {e}", file=sys.stderr)
         return 1
 
 
