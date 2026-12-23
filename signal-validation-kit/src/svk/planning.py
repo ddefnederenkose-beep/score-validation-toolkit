@@ -56,8 +56,8 @@ def lint_plan(plan: dict) -> list[dict]:
 
     if not plan["gate"]["enabled"]:
         out.append(_f("GATE_OFF", "warn",
-                      "Karar kapısı kapalı. Yöntem denetimi ya da plasebo testi kalsa bile sonuç "
-                      "\"doğrulandı\" olarak raporlanır."))
+                      "Karar kapısı kapalı. Yöntem denetimi karara bağlanmaz; bu planla hiçbir sonuç "
+                      "koşulsuz doğrulama alamaz, en fazla \"koşullu\" olur."))
     if not plan.get("signal_description"):
         out.append(_f("NO_DESCRIPTION", "info",
                       "signal_description boş. Raporu okuyan kişi neyin sınandığını plandan öğrenemez."))

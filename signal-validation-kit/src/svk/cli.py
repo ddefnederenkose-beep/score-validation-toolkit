@@ -103,6 +103,28 @@ def default_audit(plan: dict, reps: int, seed: int, with_power: bool = True) -> 
     return a
 
 
+def bind_audit(audit: dict, info: dict, plan: dict, *, signals=None, prices=None, calendar=None) -> dict:
+    """Denetimi uretildigi kilitli plana ve yontem surumune, veri denetimini veri ozetlerine baglar."""
+    from . import METHOD_VERSION
+    from .lock import sha256_file
+    audit["binding"] = {"plan_id": info["plan_id"], "plan_sha256": info["plan_sha256"],
+                        "signal_kind": plan["signal_kind"], "svk_version": __version__,
+                        "method_version": METHOD_VERSION, "schema_version": SCHEMA_VERSION}
+    if "data_placebo" in audit:
+        audit["data_placebo"]["binding"] = {
+            "signals_sha256": sha256_file(signals), "prices_sha256": sha256_file(prices),
+            "calendar_sha256": sha256_file(calendar) if calendar else None}
+    return audit
+
+
+def _fpr_line(r: dict, reps: int) -> str:
+    crit = "kriter karsilandi" if r["criterion"] == "met" else "KRITER KARSILANMADI"
+    stat = {"above": "aralik kriterin ustunde", "below": "aralik kriterin altinda",
+            "consistent": "aralik kriteri iceriyor"}[r["statistical"]]
+    return (f"{r['false_rejects']}/{reps} = {r['rate']:.3f}  [{r['ci'][0]:.3f}, {r['ci'][1]:.3f}]  "
+            f"kriter {r['alpha']:g}: {crit}; {stat}")
+
+
 def _write_report(res: dict, out: Path) -> None:
     from .report import render
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -121,6 +143,14 @@ def cmd_demo(a) -> int:
     panel, sig, _ = make_world(plan, DEMO_WORLDS[a.case], a.seed)
     sp, pp = write_csv(panel, sig, plan, out, plan["signal_kind"])
     audit = default_audit(plan, a.audit_reps, plan["simulation"]["pilot_seed"]) if a.audit_reps else None
+    if audit:
+        if plan["signal_kind"] == "score":
+            from .io import load_prices, load_signals
+            from .simulation import shuffle_audit
+            audit["data_placebo"] = shuffle_audit(plan, load_prices(pp, plan)[0], load_signals(sp, plan)[0],
+                                                  a.audit_reps, plan["simulation"]["pilot_seed"])
+        bind_audit(audit, load_lock(lock)[1], plan, signals=sp, prices=pp)
+        (out / "audit.json").write_text(json.dumps(audit, ensure_ascii=False, indent=1), encoding="utf-8")
     res = run(lock_path=lock, signals=sp, prices=pp, synthetic=True, audit=audit)
     (out / "result.json").write_text(json.dumps(res, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     _write_report(res, out / "report.html")
@@ -222,24 +252,25 @@ def cmd_run(a) -> int:
 
 
 def cmd_audit(a) -> int:
-    plan, _ = load_lock(a.lock)
+    plan, info = load_lock(a.lock)
     sim = plan["simulation"]
     reps = a.reps or (sim["final_reps"] if a.final else sim["pilot_reps"])
     seed = sim["final_seed"] if a.final else sim["pilot_seed"]
     audit = default_audit(plan, reps, seed, not a.no_power)
     audit["label"] = f"{reps} ({'nihai' if a.final else 'pilot'} tohum {seed})"
-    if a.signals and a.prices:
+    if a.signals and a.prices and plan["signal_kind"] == "score":
         from .io import load_prices, load_signals
         from .simulation import shuffle_audit
-        panel, _ = load_prices(a.prices, plan)
+        panel, _ = load_prices(a.prices, plan, a.calendar)
         sig, _ = load_signals(a.signals, plan)
         audit["data_placebo"] = shuffle_audit(plan, panel, sig, a.shuffle_reps, seed)
         for f, r in audit["data_placebo"]["families"].items():
-            print(f"kendi veride kesit ici karistirma / aile {f}: {r['false_rejects']}/{a.shuffle_reps} = {r['rate']:.3f}  {r['verdict']}")
+            print(f"kendi veride kesit ici karistirma / aile {f}: {_fpr_line(r, a.shuffle_reps)}")
+    bind_audit(audit, info, plan, signals=a.signals, prices=a.prices, calendar=a.calendar)
     Path(a.out).write_text(json.dumps(audit, ensure_ascii=False, indent=1), encoding="utf-8")
     for n, w in audit["null_worlds"].items():
         for f, r in w["families"].items():
-            print(f"{n} / aile {f}: {r['false_rejects']}/{w['reps']} = {r['rate']:.3f}  [{r['ci'][0]:.3f}, {r['ci'][1]:.3f}]  {r['verdict']}")
+            print(f"{n} / aile {f}: {_fpr_line(r, w['reps'])}")
     return 0
 
 
@@ -311,6 +342,7 @@ def main(argv=None) -> int:
     s.add_argument("--no-power", action="store_true")
     s.add_argument("--signals", help="verilirse (fiyatla birlikte) kendi veride kesit ici karistirma denetimi eklenir; yalnizca skor")
     s.add_argument("--prices")
+    s.add_argument("--calendar")
     s.add_argument("--shuffle-reps", type=int, default=200)
     s.set_defaults(fn=cmd_audit)
     s = sub.add_parser("mcp", help="yerel MCP sunucusunu (stdio) baslatir")

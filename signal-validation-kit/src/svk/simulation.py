@@ -13,6 +13,20 @@ from .stats import binom_ci
 from .synth import make_world
 
 
+def fpr_row(k: int, reps: int, alpha: float) -> dict:
+    """Yanlis dogrulama sayisini iki ayri soruya ayirir.
+
+    criterion: proje kabul kriteri. Gozlenen oran esigi asmiyorsa 'met', asiyorsa 'not_met'.
+    Kesin bir kuraldir; 2000 denemede 102 (yuzde 5,1) yuzde 5 kriterini karsilamaz.
+    statistical: istatistiksel belirsizlik. %95 araligin tamami esigin ustundeyse 'above'
+    (yontem bozuk), tamami altindaysa 'below', esigi iceriyorsa 'consistent' (bu tekrar
+    sayisiyla esikten ayirt edilemiyor)."""
+    lo, hi = binom_ci(k, reps)
+    return {"false_rejects": int(k), "rate": k / reps, "ci": [lo, hi], "alpha": alpha,
+            "criterion": "met" if k / reps <= alpha else "not_met",
+            "statistical": "above" if lo > alpha else ("below" if hi < alpha else "consistent")}
+
+
 def _rep(plan, world, seed):
     panel, sig, _ = make_world(plan, world, seed)
     return analyze(plan, panel, sig, light=True)
@@ -31,10 +45,7 @@ def fpr_audit(plan: dict, world: dict, reps: int, seed: int) -> dict:
         tested += any(m["status"] == "tested" for m in res["members"])
     out = {"world": world, "reps": reps, "seed": seed, "tested_reps": tested, "families": {}}
     for f, k in fams.items():
-        lo, hi = binom_ci(k, reps)
-        alpha = plan["families"][f]["alpha"]
-        out["families"][f] = {"false_rejects": k, "rate": k / reps, "ci": [lo, hi], "alpha": alpha,
-                              "verdict": "fail" if k / reps > alpha else ("pass_uncertain" if hi > alpha else "pass")}
+        out["families"][f] = fpr_row(k, reps, plan["families"][f]["alpha"])
     out["primary_rate"] = prim / reps
     return out
 
@@ -79,8 +90,5 @@ def shuffle_audit(plan: dict, panel, sig, reps: int, seed: int) -> dict:
             fams[f] += any(m["family"] == f and m["decision"].startswith("reject") for m in res["members"])
     out = {"reps": reps, "seed": seed, "families": {}}
     for f, k in fams.items():
-        lo, hi = binom_ci(k, reps)
-        alpha = plan["families"][f]["alpha"]
-        out["families"][f] = {"false_rejects": k, "rate": k / reps, "ci": [lo, hi], "alpha": alpha,
-                              "verdict": "fail" if k / reps > alpha else ("pass_uncertain" if hi > alpha else "pass")}
+        out["families"][f] = fpr_row(k, reps, plan["families"][f]["alpha"])
     return out

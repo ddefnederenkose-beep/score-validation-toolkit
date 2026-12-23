@@ -125,22 +125,44 @@ eşik aynı sayıda alarm üretecek şekilde veriden seçilir. Alarm fiyat harek
 alan kullanılmalı ve geriye bakış, alarmın gerçek kuralına en yakın değere ayarlanmalıdır.
 
 İsteğe bağlı plan alanı `gate` (karar kapısı, varsayılan açık):
-`{"enabled": true, "placebo_alpha": 0.05, "placebo_min_events": 20}`. İstatistiksel eşik geçilse
-bile aşağıdakilerden biri kalırsa karar `confirmed` yerine `confirmed_unreliable` olur ("eşik
-geçildi ama yöntem güvenilir değil, kanıt sayılmaz"):
+`{"enabled": true, "placebo_alpha": 0.05, "placebo_min_events": 20, "min_audit_reps": 200}`.
+İstatistiksel eşiği geçen bir sonuç üç karardan birini alır:
 
-- Yöntem denetimi dosyasında, karara bağlanan etkisiz sentetik dünyada yanlış doğrulama oranının
-  yüzde 95 alt sınırı ailenin alfasını aşıyorsa.
-- Olay verisinde üç plasebo testinden biri (iki yönlü, Holm düzeltmeli) reddediyorsa: sinyalden
-  önceki pencere, aynı anda başka hisse, aynı hisse ve saatte bir önceki gün.
-- Skor verisinde, kendi veride kesit içi karıştırma denetimi kalıyorsa.
-- Gün içi olay verisinde alarm teşhisi "fiyat hareketinden türüyor" diyorsa (alarm barlarının
-  alarmsız barlardan daha hareketli olma olasılığı, AUC, anlamlı biçimde 0,60 üstünde). Yarış
-  planlarında teşhis yalnızca bilgi olarak raporlanır.
+| Karar | Ne zaman |
+|---|---|
+| `confirmed` | Gereken bütün denetimler yapıldı ve geçti. Koşulsuz doğrulama yalnızca budur. |
+| `confirmed_conditional` | Kalan denetim yok, ama en az biri yapılmadı ya da kabul kriterini karşılamadı. Doğrulama sayılmaz; eksik tamamlanınca aynı kilitle yeniden çalıştırılır. |
+| `confirmed_unreliable` | En az bir denetim kaldı. Kanıt sayılmaz. |
 
-Denetimlerden biri çalıştırılmadıysa kapı "eksik" olarak raporlanır ve karar değişmez. Kural
-planla birlikte kilitlenir; sonuç görüldükten sonra kapatılamaz. Yarış (`versus`) ve `car`
-hedeflerinde plasebo testi yapılmaz.
+Gereken denetimler:
+
+- Yöntem denetimi dosyası (`svk audit` çıktısı, `--audit` ile verilir): karara bağlanan etkisiz
+  sentetik dünyada, her aile için. Dosya verilmediyse ya da tekrar sayısı `min_audit_reps`
+  altındaysa denetim yapılmamış sayılır.
+- Skor verisinde ayrıca kendi veride kesit içi karıştırma (`svk audit --signals --prices`).
+- Gün içi olay verisinde üç plasebo testi (iki yönlü, Holm düzeltmeli): sinyalden önceki pencere,
+  aynı anda başka hisse, aynı hisse ve saatte bir önceki gün. Biri reddederse denetim kalır.
+- Gün içi olay verisinde alarm teşhisi: "fiyat hareketinden türüyor" (AUC anlamlı biçimde 0,60
+  üstünde) derse kalır. Yarış planlarında teşhis yalnızca bilgi olarak raporlanır.
+
+Yanlış doğrulama sayımlarında iki soru ayrı yanıtlanır:
+
+- **Kabul kriteri** kesin bir kuraldır: gözlenen oran ailenin alfasını aşmıyorsa karşılanmıştır.
+  2.000 denemede 102 (yüzde 5,1), yüzde 5 kriterini karşılamaz.
+- **İstatistiksel durum**: yüzde 95 aralığın tamamı kriterin üstündeyse denetim kalır; aralık
+  kriteri içeriyorsa oran kriterden ayırt edilemiyor demektir.
+
+Kriter karşılanmadıysa ama aralık kriteri içeriyorsa karar `confirmed_conditional` olur; aralığın
+tamamı kriterin üstündeyse `confirmed_unreliable`.
+
+Yöntem denetimi dosyası üretildiği kilitli plana (plan özeti), yöntem sürümüne ve şema sürümüne
+bağlıdır; kendi veride karıştırma denetimi ayrıca sinyal, fiyat ve takvim dosyalarının özetlerine
+bağlıdır. Uyumsuz dosya reddedilir ve analiz çalışmaz (çıkış kodu 1; `AUDIT_UNBOUND`,
+`AUDIT_PLAN_MISMATCH`, `AUDIT_VERSION_MISMATCH`, `AUDIT_DATA_MISMATCH`). Bağlama, yanlış dosyanın
+kullanılmasını önler; dosyanın elle değiştirilmesine karşı koruma değildir.
+
+Kapı planda kapatılırsa (`"enabled": false`) hiçbir sonuç koşulsuz doğrulama alamaz. Kural planla
+birlikte kilitlenir. Yarış (`versus`) ve `car` hedeflerinde plasebo testi yapılmaz.
 
 Örnek planlar: `svk demo` komutu `plan.json` dosyasını üretir (`--case anomaly`, `score`, `race`).
 

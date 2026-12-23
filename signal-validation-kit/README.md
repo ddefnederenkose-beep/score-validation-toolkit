@@ -35,7 +35,9 @@ svk demo --case anomaly --out demo/
 Bu komut `demo/` klasörüne sentetik bir alarm dosyası, fiyatlar, örnek plan ve kilidini yazar,
 analizi çalıştırır ve `demo/report.html` dosyasını üretir. `--case race` fiyat hareketiyle tetiklenen bir alarmı basit bir kuralla yarıştıran örneği, `--case score` sürekli skor örneğini
 üretir. `--audit-reps 200` eklenirse yöntem denetimi (yanlış pozitif oranı ve güç eğrisi) de
-rapora girer; birkaç dakika sürer.
+rapora girer; birkaç dakika sürer. Denetim olmadan çalıştırılan bir örnek, eşiği geçse bile
+`confirmed_conditional` (koşullu) kararı verir: koşulsuz doğrulama yalnızca gereken bütün
+denetimler yapılıp geçtiğinde verilir.
 
 ## Kendi verinizle
 
@@ -121,6 +123,12 @@ yolu, URL ya da komut kabul edilmez. Plan yazamaz, kilit oluşturamaz, ufuk değ
 Analiz ayrı bir süreçte çalışır. `limits.max_run_seconds` (varsayılan 900) aşılırsa süreç
 sonlandırılır ve durum `error`, kod `TIMEOUT` olur. Veri kümesi kaydına isteğe bağlı `calendar`
 alanı eklenebilir.
+
+Yöntem denetimi dosyası ayar dosyasında kilide bağlanır: `"audits": {"<kilit kimliği>":
+"audit.json"}`. Kayıtlı denetim yoksa eşiği geçen sonuç `confirmed_conditional` olur. Denetim
+başka bir plana, yöntem sürümüne ya da veriye aitse çalıştırma `error` durumuna düşer
+(`AUDIT_PLAN_MISMATCH` vb.). Komut satırı, HTML rapor ve MCP özeti aynı kararı verir; bu,
+`tests/test_review_findings.py::test_html_cli_and_mcp_report_the_same_decision` ile sınanır.
 
 **Veri sınırı:** yerel çalışmak, asistanın gördüğü özetin kurum içinde kaldığını garanti etmez.
 Özet (karar, sayımlar, etki büyüklüğü) istemcinin bağlı olduğu modele gider. Kurum izin vermediyse

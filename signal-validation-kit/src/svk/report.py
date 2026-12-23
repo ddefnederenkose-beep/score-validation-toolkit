@@ -38,17 +38,19 @@ HEADLINE = {
     "partly_insufficient": "Ana hipotezlerin bir kısmı için veri yetersiz; kalanlar doğrulanmadı.",
     "blocked": "Kilit denetimi başarısız. Resmî karar üretilmedi.",
     "confirmed_unreliable": "Ana hipotez istatistiksel eşiği geçti, ancak yöntem denetimi kaldı. Sonuç doğrulama sayılmaz.",
+    "confirmed_conditional": "Ana hipotez istatistiksel eşiği geçti, ancak yöntem denetimi tamamlanmadı. Koşullu sonuç; doğrulama sayılmaz.",
 }
 PLAIN = {
     "confirmed": "Planlanan ana ölçüde, tesadüfle açıklanması zor bir ilişki görüldü.",
     "confirmed_unreliable": "Sayısal eşik geçildi, ama yöntem denetimi bu veride ölçümün yanıltıcı olabileceğini gösterdi. Bu sonuç kanıt olarak kullanılmamalıdır.",
+    "confirmed_conditional": "Sayısal eşik geçildi, ama yöntem denetiminin bir kısmı yapılmadı ya da kabul kriterini karşılamadı. Eksikler tamamlanana kadar bu sonuç doğrulama olarak kullanılmamalıdır.",
     "not_confirmed": "Planlanan ana ölçüde, tesadüften ayırt edilebilen bir ilişki görülmedi. Bu, ilişkinin olmadığını kanıtlamaz.",
     "insufficient_data": "Planın istediği en az gün ya da olay sayısına ulaşılmadı. Henüz bir sonuç yok.",
     "partly_insufficient": "Ana hipotezlerin bir kısmı için veri yetmedi; sınanabilenlerde ilişki görülmedi.",
 }
 GATE = {"pass": ("Geçti", "ok", "Bilinen hata türleri bu veride görülmedi. Bu, yöntemin her koşulda doğru olduğunu kanıtlamaz."),
         "fail": ("Kaldı", "bad", "En az bir denetim, yöntemin bu veride etki olmayan yerde etki bulduğunu gösterdi."),
-        "partial": ("Eksik", "wait", "Denetimlerin bir kısmı çalıştırılmadı; yapılanlarda sorun görülmedi.")}
+        "partial": ("Eksik", "wait", "Kalan denetim yok, ama bir kısmı yapılmadı ya da kabul kriterini karşılamadı. Koşulsuz doğrulama verilmez.")}
 GLOSSARY = [
     ("Hipotez", "Veriye bakmadan önce yazılıp kilitlenen iddia. Sonradan değiştirilemez."),
     ("Ufuk", "Sinyalden sonra bakılan süre, bar sayısı olarak."),
@@ -172,33 +174,38 @@ def _audit_html(a):
         return ('<div class="box wait"><b>Yöntem denetimi bu çalıştırmaya eklenmedi.</b> '
                 'Yanlış pozitif oranı ve güç eğrisi için <code>svk audit</code> çalıştırıp çıktısını '
                 '<code>--audit</code> ile verin.</div>')
-    verdict = {"pass": ("Geçti", "ok"), "pass_uncertain": ("Geçti, üst sınır eşiği aşıyor", "wait"),
-               "fail": ("Kaldı", "bad")}
-    rows = []
-    for name, w in a.get("null_worlds", {}).items():
-        for f, r in w["families"].items():
-            lab, cls = verdict[r["verdict"]]
-            if r["verdict"] == "fail" and r["ci"][0] <= r["alpha"]:
-                lab, cls = "Eşiğin üstünde; aralık eşiği içeriyor", "wait"
-            rows.append([name, f, w["reps"], r["false_rejects"], _pct(r["rate"]),
-                         f'{_pct(r["ci"][0])} – {_pct(r["ci"][1])}', _pct(r["alpha"]),
-                         _Raw(f'<span class="pill {cls}">{lab}</span>')])
-    h = f'<p>Etkisiz sentetik dünyalarda bütün karar süreci {E(str(a.get("label", "")))} tekrar edildi. Yanlış pozitif, ailede en az bir hipotezin doğrulanmış sayılmasıdır.</p>'
-    h += _table(["Etkisiz dünya", "Aile", "Tekrar", "Yanlış ret", "Oran", "%95 aralık", "Eşik", "Sonuç"], rows, (2, 3, 4, 5, 6))
+    from .simulation import fpr_row
+    crit = {"met": ("Karşılandı", "ok"), "not_met": ("Karşılanmadı", "bad")}
+    stat = {"above": ("Kriterin üstünde", "bad"), "consistent": ("Kriterden ayırt edilemiyor", "wait"),
+            "below": ("Kriterin altında", "ok")}
+
+    def cells(k, reps, alpha):
+        r = fpr_row(int(k), int(reps), alpha)       # dosyadaki turetilmis alanlara degil sayima bakilir
+        return [reps, r["false_rejects"], _pct(r["rate"]), _pct(alpha),
+                _Raw(f'<span class="pill {crit[r["criterion"]][1]}">{crit[r["criterion"]][0]}</span>'),
+                f'{_pct(r["ci"][0])} – {_pct(r["ci"][1])}',
+                _Raw(f'<span class="pill {stat[r["statistical"]][1]}">{stat[r["statistical"]][0]}</span>')]
+
+    cols = ["Tekrar", "Yanlış ret", "Oran", "Kriter", "Kabul kriteri", "%95 aralık", "İstatistiksel durum"]
+    rows = [[name, f] + cells(r["false_rejects"], w["reps"], r["alpha"])
+            for name, w in a.get("null_worlds", {}).items() for f, r in w["families"].items()]
+    h = (f'<p>Etkisiz sentetik dünyalarda bütün karar süreci {E(str(a.get("label", "")))} tekrar edildi. Yanlış pozitif, '
+         'ailede en az bir hipotezin doğrulanmış sayılmasıdır. İki soru ayrı yanıtlanır. <b>Kabul kriteri</b> kesin bir '
+         'kuraldır: gözlenen oran kriteri aşıyorsa karşılanmamıştır (örneğin yüzde 5,1, yüzde 5 kriterini karşılamaz). '
+         '<b>İstatistiksel durum</b> ise bu tekrar sayısıyla oranın kriterden ayırt edilip edilemediğini söyler.</p>')
+    if a.get("binding"):
+        bd = a["binding"]
+        h += (f'<p class="mut">Bu denetim şu plana ve yönteme bağlıdır: plan <code>{E(str(bd.get("plan_id")))}</code>, '
+              f'özet <code>{E(str(bd.get("plan_sha256"))[:16])}…</code>, yöntem sürümü <code>{E(str(bd.get("method_version")))}</code>. '
+              'Başka bir planın, sürümün ya da verinin denetimi kabul edilmez.</p>')
+    h += _table(["Etkisiz dünya", "Aile"] + cols, rows, (2, 3, 4, 5, 7))
     if a.get("data_placebo"):
         dp = a["data_placebo"]
-        prow = []
-        for f, r in dp["families"].items():
-            lab, cls = verdict[r["verdict"]]
-            if r["verdict"] == "fail" and r["ci"][0] <= r["alpha"]:
-                lab, cls = "Eşiğin üstünde; aralık eşiği içeriyor", "wait"
-            prow.append([f, dp["reps"], r["false_rejects"], _pct(r["rate"]),
-                         f'{_pct(r["ci"][0])} – {_pct(r["ci"][1])}', _pct(r["alpha"]),
-                         _Raw(f'<span class="pill {cls}">{lab}</span>')])
+        prow = [[f] + cells(r["false_rejects"], dp["reps"], r["alpha"]) for f, r in dp["families"].items()]
         h += ("<h3>Kendi veride kesit içi karıştırma</h3><p>Çalışılan verinin kendisinde, her kesitte skorlar hisseler "
               "arasında rastgele dağıtıldı ve karar süreci yeniden çalıştırıldı. Getiriler gerçek kalır, skor ile hisse "
               "arasındaki bağ kopar. Bu denetim gerçek sonuca bakmaz.</p>"
-              + _table(["Aile", "Tekrar", "Yanlış ret", "Oran", "%95 aralık", "Eşik", "Sonuç"], prow, (1, 2, 3, 4, 5))
+              + _table(["Aile"] + cols, prow, (1, 2, 3, 4, 6))
               + '<p class="mut">Karıştırma her kesitte bağımsızdır; skorun günden güne kalıcılığını korumaz.</p>')
     for name, note in a.get("notes", {}).items():
         h += f'<p class="mut"><b>{E(name)}:</b> {E(note)}</p>'
@@ -219,6 +226,7 @@ NOT_CLAIMED = [
 NEXT = {
     "confirmed": "Sonucu bağımsız bir dönemde, yeni bir kilitle tekrarlayın. Tek bir dönem kalıcılığı göstermez.",
     "confirmed_unreliable": "Kalan denetimi inceleyin. Alarm fiyat hareketinden türüyorsa, kuralına yakın bir rakiple yarış planı (versus) kilitleyin.",
+    "confirmed_conditional": "Eksik denetimleri tamamlayın: bu kilit için svk audit çalıştırıp çıktısını --audit ile verin (skorda --signals ve --prices ile). Kabul kriteri karşılanmadıysa daha çok tekrarla (--final) yeniden ölçün.",
     "not_confirmed": "Veri yeterliliği hesabıyla (svk sufficiency) bu veri boyutunda hangi büyüklükte bir etkinin yakalanabildiğine bakın.",
     "insufficient_data": "Plan değiştirilmeden, veri biriktikçe aynı kilitle yeniden çalıştırın.",
     "partly_insufficient": "Plan değiştirilmeden, veri biriktikçe aynı kilitle yeniden çalıştırın.",
@@ -237,6 +245,7 @@ def plain_summary(res: dict) -> dict:
              + ("" if q_ok else " Sonuçları yorumlamadan önce veri kalitesi bölümüne bakın."))
     dec = res["decision"].replace("exploratory_", "")
     r_lab, r_cls = {"confirmed": ("Doğrulandı", "ok"), "confirmed_unreliable": ("Kanıt sayılmaz", "bad"),
+                    "confirmed_conditional": ("Koşullu", "wait"),
                     "not_confirmed": ("Doğrulanmadı", "neutral")}.get(dec, ("Veri yetersiz", "wait"))
     rows = [{"question": "Veri kalitesi", "status": "Uygun" if q_ok else "Dikkat", "cls": "ok" if q_ok else "wait", "text": q_txt}]
     g = res.get("gate")
@@ -245,6 +254,12 @@ def plain_summary(res: dict) -> dict:
         failed = [c["label"] for c in g["checks"] if c["status"] == "fail"]
         if failed:
             txt += " Kalan: " + "; ".join(failed) + "."
+        missing = [c["label"] for c in g["checks"] if c["status"] == "not_run"]
+        if missing:
+            txt += " Yapılmayan: " + "; ".join(missing) + "."
+        unmet = [c["label"] for c in g["checks"] if c["status"] == "criterion_not_met"]
+        if unmet:
+            txt += " Kabul kriterini karşılamayan: " + "; ".join(unmet) + "."
         rows.append({"question": "Yöntemin güvenilirliği", "status": lab, "cls": cls, "text": txt})
     rows.append({"question": "Sonuç", "status": r_lab, "cls": r_cls, "text": PLAIN[dec]})
     return {"headline": HEADLINE[dec], "rows": rows, "not_claimed": list(NOT_CLAIMED), "next_step": NEXT[dec],
@@ -412,9 +427,11 @@ def _gate_html(res: dict) -> str:
     g = res.get("gate")
     if not g:
         return ""
-    pill = {"pass": ("Geçti", "ok"), "fail": ("Kaldı", "bad"), "not_run": ("Yapılmadı", "wait")}
-    h = ("<h3>Karara bağlanan denetimler</h3><p>Aşağıdakilerden biri kalırsa, istatistiksel eşik geçilse bile sonuç "
-         "doğrulama sayılmaz. Kural planda kilitlidir.</p>"
+    pill = {"pass": ("Geçti", "ok"), "fail": ("Kaldı", "bad"), "not_run": ("Yapılmadı", "wait"),
+            "criterion_not_met": ("Kriter karşılanmadı", "wait")}
+    h = ("<h3>Karara bağlanan denetimler</h3><p>Koşulsuz doğrulama yalnızca aşağıdakilerin hepsi yapılıp geçtiğinde "
+         "verilir. Biri kalırsa sonuç kanıt sayılmaz; biri yapılmadıysa ya da kabul kriterini karşılamadıysa sonuç "
+         "koşullu kalır. Kural planda kilitlidir.</p>"
          + _table(["Denetim", "Sonuç", "Ayrıntı"],
                   [[c["label"], _Raw(f'<span class="pill {pill[c["status"]][1]}">{pill[c["status"]][0]}</span>'), c["detail"]]
                    for c in g["checks"]]))
@@ -439,11 +456,13 @@ def render(res: dict) -> str:
     meta, lock = res["meta"], res["lock"]
     blocked = res["status"] == "blocked"
     head = HEADLINE["blocked"] if blocked else HEADLINE[res["decision"].replace("exploratory_", "")]
-    cls = "bad" if blocked else {"confirmed": "ok", "not_confirmed": "neutral", "confirmed_unreliable": "bad"}.get(
+    cls = "bad" if blocked else {"confirmed": "ok", "not_confirmed": "neutral", "confirmed_unreliable": "bad",
+                                 "confirmed_conditional": "wait"}.get(
         res["decision"].replace("exploratory_", ""), "wait")
     lock_label = {"locked": "KİLİTLİ PLAN", "exploratory": "KEŞİF (kilitsiz)", "blocked": "KİLİT UYARISI"}[lock["state"]]
     p = ['<!doctype html><html lang="tr"><head><meta charset="utf-8">',
          '<meta name="viewport" content="width=device-width,initial-scale=1">',
+         f'<meta name="svk-decision" content="{E(res["decision"])}">',
          f'<title>Sinyal doğrulama raporu</title><style>{CSS}</style></head><body><main>',
          '<h1>Sinyal doğrulama raporu</h1>',
          f'<p class="tags"><span>{E(meta["data_label"])} VERİ</span><span>{lock_label}</span>'

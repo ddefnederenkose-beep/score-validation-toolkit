@@ -12,7 +12,7 @@ import pandas as pd
 from . import SCHEMA_VERSION, __version__
 from .event import alarm_origin, Grid, drop_overlaps, event_effects, placebo_frames, rival_events
 from .io import load_prices, load_signals, locate
-from .lock import LockError, load_lock, sha256_file
+from .lock import LockError, load_lock, plan_hash, sha256_file
 from .score import cross_sections, staleness, symbol_permutation_p
 from .stats import cluster_boot_diff, cluster_boot_t, holm, newey_west, rng_for, side_p
 
@@ -50,33 +50,96 @@ def _event_placebos(grid, ev, h, plan) -> list[dict]:
     return rows
 
 
-def evaluate_gate(plan: dict, res: dict, audit: dict | None) -> dict:
-    """Yontem denetimini tek bir duruma indirger: pass, fail ya da partial (bir kismi yapilmadi).
+def _fpr_check(code, label, k, reps, alpha, min_reps):
+    """Bir yanlis dogrulama sayimini kapi satirina cevirir. Dosyadaki oran ve aralik alanlarina
+    guvenilmez; sayimdan yeniden hesaplanir."""
+    from .simulation import fpr_row
+    r = fpr_row(int(k), int(reps), alpha)
+    base = f'{r["false_rejects"]}/{reps} = %{r["rate"] * 100:.1f} (kriter %{alpha * 100:g}; %95 aralık %{r["ci"][0] * 100:.1f} – %{r["ci"][1] * 100:.1f})'
+    if reps < min_reps:
+        status, why = "not_run", f"Tekrar sayısı yetersiz: en az {min_reps} gerekir. "
+    elif r["statistical"] == "above":
+        status, why = "fail", "Aralığın tamamı kriterin üstünde: yöntem bu dünyada fazla doğruluyor. "
+    elif r["criterion"] == "not_met":
+        status, why = "criterion_not_met", ("Kabul kriteri karşılanmadı: gözlenen oran kriterin üstünde. "
+                                            "İstatistiksel olarak kriterden ayırt edilemiyor. ")
+    else:
+        status, why = "pass", ("Kabul kriteri karşılandı. " if r["statistical"] == "below" else
+                               "Kabul kriteri karşılandı; aralık kriteri içeriyor. ")
+    return {"code": code, "label": label, "status": status, "detail": why + base,
+            "criterion": r["criterion"], "statistical": r["statistical"]}
 
-    Kural planda kilitlidir. Bir sentetik etkisiz dunya, yanlis dogrulama oraninin %95 alt siniri
-    esigin ustundeyse kalir. Bir plasebo testi, duzeltilmis p degeri esigin altindaysa kalir.
-    Gecmek yontemin dogrulugunu kanitlamaz; yalnizca bilinen hata turlerinin gorulmedigini soyler."""
+
+def check_audit(audit: dict, plan_sha256: str, meta: dict) -> None:
+    """Yontem denetimi dosyasinin bu calistirmaya ait oldugunu dogrular; degilse InputError.
+
+    Denetim, uretildigi kilitli plana ve yontem surumune baglidir. Kendi veride yapilan
+    karistirma denetimi ayrica veri dosyalarinin ozetlerine baglidir. Baska bir planin, baska
+    bir surumun ya da baska bir verinin denetimi bu sonucu destekleyemez."""
+    from . import METHOD_VERSION
+    from .io import InputError
+    b = audit.get("binding")
+    if not isinstance(b, dict):
+        raise InputError("AUDIT_UNBOUND", "yontem denetimi dosyasinda baglama bilgisi yok; "
+                                          "svk audit ile bu kilit icin yeniden uretin")
+    if b.get("plan_sha256") != plan_sha256:
+        raise InputError("AUDIT_PLAN_MISMATCH", "yontem denetimi baska bir plan icin uretilmis "
+                                                f"(denetim: {b.get('plan_id')})")
+    if b.get("method_version") != METHOD_VERSION or b.get("schema_version") != SCHEMA_VERSION:
+        raise InputError("AUDIT_VERSION_MISMATCH", "yontem denetimi baska bir yontem surumuyle uretilmis; "
+                                                   "svk audit ile yeniden uretin")
+    dp = audit.get("data_placebo")
+    if dp is not None:
+        d = dp.get("binding") or {}
+        if (d.get("signals_sha256"), d.get("prices_sha256")) != (meta["signals_sha256"], meta["prices_sha256"]) \
+                or d.get("calendar_sha256") != meta.get("calendar_sha256"):
+            raise InputError("AUDIT_DATA_MISMATCH", "kendi veride karistirma denetimi baska veri dosyalariyla yapilmis")
+
+
+def evaluate_gate(plan: dict, res: dict, audit: dict | None) -> dict:
+    """Yontem denetimini tek bir duruma indirger.
+
+    fail: bir denetim kaldi (karar 'confirmed_unreliable' olur).
+    partial: kalan yok, ama bir denetim yapilmadi ya da kabul kriteri karsilanmadi (karar
+    'confirmed_conditional' olur; kosulsuz dogrulama verilmez).
+    pass: gereken butun denetimler yapildi ve gecti.
+
+    Kural planda kilitlidir. Gecmek yontemin dogrulugunu kanitlamaz; yalnizca bilinen hata
+    turlerinin gorulmedigini soyler."""
+    g = plan["gate"]
+    if not g["enabled"]:
+        return {"status": "partial", "checks": [{
+            "code": "GATE_OFF", "label": "Karar kapısı", "status": "not_run",
+            "detail": "Planda kapatılmış. Yöntem denetimi karara bağlanmadığı için koşulsuz doğrulama verilmez."}]}
     checks = []
     worlds = (audit or {}).get("null_worlds", {})
     gate_worlds = (audit or {}).get("gate_worlds") or list(worlds)
-    if not worlds:
-        checks.append({"code": "SYNTHETIC_NULL", "label": "Etkisiz sentetik dünya", "status": "not_run",
-                       "detail": "Yöntem denetimi dosyası verilmedi."})
+    fams = plan["families"]
+    seen = set()
     for name in gate_worlds:
         for fam, r in worlds.get(name, {}).get("families", {}).items():
-            bad = r["ci"][0] > r["alpha"]
-            checks.append({"code": "SYNTHETIC_NULL", "label": f"Etkisiz sentetik dünya: {name} (aile {fam})",
-                           "status": "fail" if bad else "pass",
-                           "detail": f'{r["false_rejects"]}/{worlds[name]["reps"]} yanlış doğrulama'})
+            if fam not in fams:
+                continue
+            seen.add(fam)
+            checks.append(_fpr_check("SYNTHETIC_NULL", f"Etkisiz sentetik dünya: {name} (aile {fam})",
+                                     r["false_rejects"], worlds[name]["reps"], fams[fam]["alpha"], g["min_audit_reps"]))
+    for fam in fams:
+        if fam not in seen:
+            checks.append({"code": "SYNTHETIC_NULL", "label": f"Etkisiz sentetik dünya (aile {fam})", "status": "not_run",
+                           "detail": "Yöntem denetimi dosyası verilmedi." if not worlds else
+                           "Denetim dosyasında bu aile için sonuç yok."})
     if plan["signal_kind"] == "score":
         dp = (audit or {}).get("data_placebo")
-        if not dp:
-            checks.append({"code": "DATA_SHUFFLE", "label": "Kendi veride kesit içi karıştırma",
-                           "status": "not_run", "detail": "Denetim çalıştırılmadı."})
+        got = set()
         for fam, r in (dp or {}).get("families", {}).items():
-            checks.append({"code": "DATA_SHUFFLE", "label": f"Kendi veride kesit içi karıştırma (aile {fam})",
-                           "status": "fail" if r["ci"][0] > r["alpha"] else "pass",
-                           "detail": f'{r["false_rejects"]}/{dp["reps"]} yanlış doğrulama'})
+            if fam in fams:
+                got.add(fam)
+                checks.append(_fpr_check("DATA_SHUFFLE", f"Kendi veride kesit içi karıştırma (aile {fam})",
+                                         r["false_rejects"], dp["reps"], fams[fam]["alpha"], g["min_audit_reps"]))
+        for fam in fams:
+            if fam not in got:
+                checks.append({"code": "DATA_SHUFFLE", "label": f"Kendi veride kesit içi karıştırma (aile {fam})",
+                               "status": "not_run", "detail": "Denetim çalıştırılmadı."})
     for r in res.get("placebo", []):
         checks.append({"code": "PLACEBO_" + r["kind"].upper(),
                        "label": f'{PLACEBO_LABEL[r["kind"]]} ({r["hypothesis"]})', "status": r["status"],
@@ -94,7 +157,7 @@ def evaluate_gate(plan: dict, res: dict, audit: dict | None) -> dict:
                        "status": "fail" if o["verdict"] == "price_derived" else "pass",
                        "detail": f'AUC = {b["auc"]:.2f}. {txt}'})
     st = {c["status"] for c in checks}
-    status = "fail" if "fail" in st else ("partial" if "not_run" in st or not checks else "pass")
+    status = "fail" if "fail" in st else ("partial" if st & {"not_run", "criterion_not_met"} or not checks else "pass")
     return {"status": status, "checks": checks}
 
 
@@ -290,6 +353,9 @@ def run(*, lock_path=None, plan_path=None, signals, prices, exploratory: bool = 
         except LockError as e:
             return {"status": "blocked", "meta": meta, "decision": "blocked",
                     "lock": {"state": "blocked", "code": e.code, "message": str(e), **e.detail}}
+    if audit is not None:
+        raw = json.loads(Path(plan_path).read_text(encoding="utf-8")) if exploratory else None
+        check_audit(audit, plan_hash(raw) if exploratory else lock["plan_sha256"], meta)
     panel, pq = load_prices(prices, plan, calendar)
     sig, sq = load_signals(signals, plan)
     res = analyze(plan, panel, sig)
@@ -297,10 +363,10 @@ def run(*, lock_path=None, plan_path=None, signals, prices, exploratory: bool = 
                quality={"prices": pq, "signals": sq}, decision=_headline(res["members"]))
     if audit is not None:
         res["audit"] = audit
-    if plan["gate"]["enabled"]:
-        res["gate"] = evaluate_gate(plan, res, audit)
-        if res["decision"] == "confirmed" and res["gate"]["status"] == "fail":
-            res["decision"] = "confirmed_unreliable"
+    # kosulsuz 'confirmed' yalnizca gereken butun denetimler yapilip gectiginde verilir
+    res["gate"] = evaluate_gate(plan, res, audit)
+    if res["decision"] == "confirmed" and res["gate"]["status"] != "pass":
+        res["decision"] = "confirmed_unreliable" if res["gate"]["status"] == "fail" else "confirmed_conditional"
     if exploratory:
         res["decision"] = "exploratory_" + res["decision"]
     return res

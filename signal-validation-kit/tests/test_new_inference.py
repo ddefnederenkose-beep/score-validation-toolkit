@@ -247,12 +247,12 @@ def test_gate_does_not_block_a_sound_alarm_with_a_real_effect():
     assert {r["kind"] for r in res["placebo"]} == {"pre", "symbol", "day"}
     assert all(r["status"] == "pass" for r in res["placebo"])
     assert evaluate_gate(vp, res, None)["status"] == "partial"       # sentetik denetim verilmedi
-    ok_audit = {"null_worlds": {"w": {"reps": 100, "families": {"A": {"false_rejects": 5, "ci": [0.02, 0.11], "alpha": 0.05}}}}}
-    assert evaluate_gate(vp, res, ok_audit)["status"] == "pass"
-    bad_audit = {"null_worlds": {"w": {"reps": 100, "families": {"A": {"false_rejects": 30, "ci": [0.21, 0.40], "alpha": 0.05}}}}}
-    assert evaluate_gate(vp, res, bad_audit)["status"] == "fail"
+    def audit(k, reps=1000):
+        return {"null_worlds": {"w": {"reps": reps, "families": {"A": {"false_rejects": k}}}}}
+    assert evaluate_gate(vp, res, audit(50))["status"] == "pass"            # tam yuzde 5: kriter karsilandi
+    assert evaluate_gate(vp, res, audit(300))["status"] == "fail"           # aralik kriterin ustunde
     # karara baglanmayan dunya (bilgi amacli) kalsa da kapi kalmaz
-    info = {"gate_worlds": ["w"], "null_worlds": {**ok_audit["null_worlds"], "bilgi": bad_audit["null_worlds"]["w"]}}
+    info = {"gate_worlds": ["w"], "null_worlds": {**audit(50)["null_worlds"], "bilgi": audit(300)["null_worlds"]["w"]}}
     assert evaluate_gate(vp, res, info)["status"] == "pass"
 
 

@@ -40,7 +40,7 @@ DEFAULTS = {
                 "slot_window": 12, "caliper": 0.25, "trigger_lookback_bars": 6,
                 "rival_min_distinct": 20},
     "overlap": {"rule": "first"},
-    "gate": {"enabled": True, "placebo_alpha": 0.05, "placebo_min_events": 20},
+    "gate": {"enabled": True, "placebo_alpha": 0.05, "placebo_min_events": 20, "min_audit_reps": 200},
     "abnormal_return": {"model": "market_adjusted", "estimation_days": 20, "estimation_min_days": 10},
     "score": {"min_names": 5, "n_groups": 5},
     "simulation": {"pilot_reps": 200, "final_reps": 2000, "pilot_seed": 101, "final_seed": 202},

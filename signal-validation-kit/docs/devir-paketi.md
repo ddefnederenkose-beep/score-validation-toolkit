@@ -16,7 +16,9 @@ python -m venv .venv
 .venv/bin/svk demo --case anomaly --out deneme/
 ```
 
-Beklenen: son satırda `karar: confirmed` ve `deneme/report.html`. Raporu ağ bağlantısı kapalıyken
+Beklenen: son satırda `karar: confirmed_conditional` ve `deneme/report.html`. "Koşullu" çıkması
+doğrudur: bu komut yöntem denetimini çalıştırmaz ve denetim eksikken koşulsuz doğrulama verilmez
+(`--audit-reps 200` eklenirse denetim de yapılır). Raporu ağ bağlantısı kapalıyken
 açın; eksiksiz görünmelidir. `--case score` ve `--case race` diğer iki örneği üretir (ikincisinin
 beklenen kararı `not_confirmed`).
 

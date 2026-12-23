@@ -106,6 +106,25 @@ ucu üretiyor. Teşhis yalnızca fiyat aralığına bakar.
 Bu bölüm hipotez testi değildir. İşaretlenen gün bir bulgu değil, bakılacak yerdir; eşik
 (ortancadan 5 sağlam sapma) yalnızca sentetik skorlarda denendi.
 
+## 23 Aralık: bağımsız inceleme bulguları
+
+Üç bulgu önce mevcut kodda yeniden üretildi (üçü de doğruydu), sonra düzeltildi.
+
+| Bulgu | Düzeltmeden önce | Düzeltme | Kanıt |
+|---|---|---|---|
+| Yöntem denetimi eksikken `confirmed` | Denetimsiz örnek `confirmed` verdi (kapı "eksik") | Eşiği geçen sonuç, gereken bütün denetimler yapılıp geçmedikçe `confirmed_conditional`; kapı planda kapalıysa da öyle | `tests/test_review_findings.py::test_finding1_*` (3 test) |
+| Anomali denetimi skor analizinde kabul ediliyor | Çıkış 0, sentetik denetim "geçti" sayıldı | Denetim plan özetine, yöntem ve şema sürümüne, veri denetimi veri özetlerine bağlı; uyumsuz dosya çıkış 1 ile reddedilir | `::test_finding2_*` (2 test), `::test_mcp_rejects_a_mismatched_audit_instead_of_running` |
+| Yüzde 5,1, yüzde 5 kriterine rağmen "geçti" | 102/2.000 kapıda `pass` | Kabul kriteri (oran ≤ kriter) ve istatistiksel durum (aralık) ayrı alan, ayrı sütun; kriter karşılanmadıysa karar koşullu, aralığın tamamı üstteyse güvenilmez | `::test_finding3_*` (2 test) |
+| HTML, komut satırı, MCP tutarlılığı | Sınanmıyordu | Dört durumda (koşulsuz, koşullu, güvenilmez, doğrulanmadı) aynı karar; HTML'de makinece okunur `svk-decision` etiketi | `::test_html_cli_and_mcp_report_the_same_decision` |
+
+Sonuç ve açık madde: anomali örneğinin planında rastgele alarm dünyasının yanlış doğrulama oranı
+nihai denetimde 102/2.000 = yüzde 5,1 (aralık yüzde 4,2 ile 6,2) ölçüldü. İstatistiksel olarak
+yüzde 5'ten ayırt edilemiyor, ama kabul kriterini karşılamıyor. Bu yüzden olay (alarm) planlarında
+eşiği geçen sonuç şu an en fazla `confirmed_conditional` olabiliyor. Koşulsuz doğrulama için ya
+çıkarım biraz daha tutucu hale getirilmeli ya da kabul kriteri belirsizliği hesaba katacak
+biçimde yeniden tanımlanmalı; ikisi de yöntem kararıdır ve henüz verilmedi. Skor planlarında
+oranlar kriterin altında (3/200 ve 8/200).
+
 ## Henüz yapılmayanlar
 
 Gerçek Quantex verisiyle tekrar (madde 02), kurum devri (madde 06), Claude masaüstü ile MCP

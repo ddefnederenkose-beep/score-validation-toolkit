@@ -44,6 +44,8 @@ class Workspace:
         self.root = Path(cfg["root"]).resolve(strict=True)
         self.datasets = cfg.get("datasets", {})
         self.locks = cfg.get("locks", {})
+        # kilit kimligi -> yontem denetimi dosyasi (svk audit ciktisi). Yoksa sonuc kosullu kalir.
+        self.audits = cfg.get("audits", {})
         lim = cfg.get("limits", {})
         self.max_bytes = int(lim.get("max_file_mb", 200)) * 1024 * 1024
         self.max_concurrent = int(lim.get("max_concurrent", 1))
@@ -85,6 +87,10 @@ class Workspace:
             if f.stat().st_size > self.max_bytes:
                 raise ToolRefusal("FILE_TOO_LARGE")
         return sig, px, lock, bool(ds.get("synthetic", False)), cal
+
+    def audit_for(self, lock_id: str) -> Path | None:
+        rel = self.audits.get(lock_id)
+        return self._inside(rel) if rel else None
 
     # --- calistirma kayitlari ---------------------------------------------------------------
     def run_dir(self, run_id: str) -> Path:
@@ -132,6 +138,8 @@ def _warnings(res: dict) -> list[str]:
         w.add("METHOD_GATE_FAILED")
     elif gate == "partial":
         w.add("METHOD_GATE_PARTIAL")
+    if any(c["status"] == "criterion_not_met" for c in res.get("gate", {}).get("checks", [])):
+        w.add("AUDIT_CRITERION_NOT_MET")
     return sorted(w)
 
 
@@ -271,7 +279,7 @@ _CODE_RE = re.compile(r"^(?:HATA|KILIT HATASI|ENGELLENDI) \[([A-Z_]+)\]", re.M)
 
 
 def _run_in_child(lock: Path, sig: Path, px: Path, synthetic: bool, d: Path, max_seconds: float,
-                  cal: Path | None = None) -> dict:
+                  cal: Path | None = None, audit: Path | None = None) -> dict:
     """Analizi ayri bir surecte, komut satirinin kendisiyle calistirir. Sure sinirini asan surec
     sonlandirilir. Alt surecin ciktisi MCP kanalina karismaz; hata metninden yalnizca koseli
     parantez icindeki hata kodu okunur."""
@@ -282,7 +290,8 @@ def _run_in_child(lock: Path, sig: Path, px: Path, synthetic: bool, d: Path, max
            "--prices", str(px), "--out", str(d / "report.html"), "--json", str(out_json), "--run-id", d.name]
     try:
         r = subprocess.run(cmd + (["--synthetic"] if synthetic else [])
-                           + (["--calendar", str(cal)] if cal else []), stdin=subprocess.DEVNULL,
+                           + (["--calendar", str(cal)] if cal else [])
+                           + (["--audit", str(audit)] if audit else []), stdin=subprocess.DEVNULL,
                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=max_seconds,
                            text=True, encoding="utf-8", errors="replace")
     except subprocess.TimeoutExpired:
@@ -296,8 +305,11 @@ def _run_in_child(lock: Path, sig: Path, px: Path, synthetic: bool, d: Path, max
 def do_run(ws: Workspace, dataset_id: str, lock_id: str, wait: bool = False) -> dict:
     from .runner import run
     sig, px, lock, synthetic, cal = ws.resolve(dataset_id, lock_id)
+    audit = ws.audit_for(lock_id)
+    from . import METHOD_VERSION
     key = {"lock": sha256_file(lock), "signals": sha256_file(sig), "prices": sha256_file(px),
-           "svk": __version__, **({"calendar": sha256_file(cal)} if cal else {})}
+           "svk": __version__, "method": METHOD_VERSION, **({"calendar": sha256_file(cal)} if cal else {}),
+           **({"audit": sha256_file(audit)} if audit else {})}
     run_id = "r" + sha256_bytes(canonical(key))[:15]
     with ws._mutex:
         try:
@@ -317,9 +329,10 @@ def do_run(ws: Workspace, dataset_id: str, lock_id: str, wait: bool = False) -> 
                 ws._write_status(run_id, status="running")
                 d = ws.run_dir(run_id)
                 if ws.max_seconds:
-                    res = _run_in_child(lock, sig, px, synthetic, d, ws.max_seconds, cal)
+                    res = _run_in_child(lock, sig, px, synthetic, d, ws.max_seconds, cal, audit)
                 else:
-                    res = run(lock_path=lock, signals=sig, prices=px, synthetic=synthetic, calendar=cal)
+                    res = run(lock_path=lock, signals=sig, prices=px, synthetic=synthetic, calendar=cal,
+                              audit=json.loads(audit.read_text(encoding="utf-8")) if audit else None)
                     res["run_id"] = run_id
                     (d / "report.html").write_text(render(res), encoding="utf-8")
                 (d / "summary.json").write_text(json.dumps(summarize(res, run_id)), encoding="utf-8")
