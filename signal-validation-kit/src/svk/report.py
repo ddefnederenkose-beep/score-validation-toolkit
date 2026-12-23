@@ -37,7 +37,29 @@ HEADLINE = {
     "insufficient_data": "Planın asgari örnek koşulu karşılanmadı. Karar beklemede.",
     "partly_insufficient": "Ana hipotezlerin bir kısmı için veri yetersiz; kalanlar doğrulanmadı.",
     "blocked": "Kilit denetimi başarısız. Resmî karar üretilmedi.",
+    "confirmed_unreliable": "Ana hipotez istatistiksel eşiği geçti, ancak yöntem denetimi kaldı. Sonuç doğrulama sayılmaz.",
 }
+PLAIN = {
+    "confirmed": "Planlanan ana ölçüde, tesadüfle açıklanması zor bir ilişki görüldü.",
+    "confirmed_unreliable": "Sayısal eşik geçildi, ama yöntem denetimi bu veride ölçümün yanıltıcı olabileceğini gösterdi. Bu sonuç kanıt olarak kullanılmamalıdır.",
+    "not_confirmed": "Planlanan ana ölçüde, tesadüften ayırt edilebilen bir ilişki görülmedi. Bu, ilişkinin olmadığını kanıtlamaz.",
+    "insufficient_data": "Planın istediği en az gün ya da olay sayısına ulaşılmadı. Henüz bir sonuç yok.",
+    "partly_insufficient": "Ana hipotezlerin bir kısmı için veri yetmedi; sınanabilenlerde ilişki görülmedi.",
+}
+GATE = {"pass": ("Geçti", "ok", "Bilinen hata türleri bu veride görülmedi. Bu, yöntemin her koşulda doğru olduğunu kanıtlamaz."),
+        "fail": ("Kaldı", "bad", "En az bir denetim, yöntemin bu veride etki olmayan yerde etki bulduğunu gösterdi."),
+        "partial": ("Eksik", "wait", "Denetimlerin bir kısmı çalıştırılmadı; yapılanlarda sorun görülmedi.")}
+GLOSSARY = [
+    ("Hipotez", "Veriye bakmadan önce yazılıp kilitlenen iddia. Sonradan değiştirilemez."),
+    ("Ufuk", "Sinyalden sonra bakılan süre, bar sayısı olarak."),
+    ("Etki", "Ölçülen büyüklük. Olayda kontrol pencerelerine göre fark, skorda ortalama sıralama ilişkisi."),
+    ("p değeri", "Gerçekte hiçbir ilişki olmasaydı bu kadar büyük bir etkinin tesadüfen görülme olasılığı. Küçük olması ilişkinin büyük ya da kullanışlı olduğunu göstermez."),
+    ("Düzeltilmiş p", "Aynı anda birden çok iddia sınandığı için sıkılaştırılmış p değeri."),
+    ("Kontrol penceresi", "Aynı hissenin, sinyal olmayan geçmiş günlerdeki karşılaştırma dönemi."),
+    ("Plasebo testi", "Etkinin olmaması gereken bir yerde aynı ölçümü yapmak. Orada da etki çıkıyorsa ölçüm yanıltıcıdır."),
+    ("Yanlış doğrulama oranı", "Hiçbir etki olmayan yapay veride yöntemin yine de \"doğrulandı\" deme sıklığı."),
+    ("IC", "Skor sıralaması ile sonraki getiri sıralaması arasındaki korelasyon; -1 ile 1 arasındadır."),
+]
 TARGET = {
     "parkinson_delta_vs_control": "Parkinson oynaklığındaki artış, kontrol pencerelerine göre",
     "abs_car_vs_control": "Mutlak kümülatif anormal getiri, kontrol pencerelerine göre",
@@ -187,12 +209,70 @@ def _audit_html(a):
     return h
 
 
+def _plain_summary(res: dict) -> str:
+    """Teknik bilgi gerektirmeyen ust ozet: uc durum satiri ve raporun soylemedikleri."""
+    pq, flow = res["quality"]["prices"], res["flow"]
+    valid = max(flow["rows_valid"], 1)
+    share = flow["located"] / valid
+    badpx = (pq.get("invalid_ohlc", 0) + pq.get("duplicate_bars", 0)) / max(pq.get("rows_in", 1), 1)
+    gaps = pq.get("calendar_days_without_prices", 0)
+    q_ok = share >= 0.9 and badpx <= 0.01 and not gaps
+    q_txt = (f'Sinyal kayıtlarının {_pct(share)} kadarı fiyatla eşleşti; hatalı ya da yinelenen fiyat satırı oranı {_pct(badpx)}.'
+             + (f' Takvimde olup fiyatı olmayan {gaps} gün var.' if gaps else "")
+             + ("" if q_ok else " Sonuçları yorumlamadan önce veri kalitesi bölümüne bakın."))
+    dec = res["decision"].replace("exploratory_", "")
+    r_lab, r_cls = {"confirmed": ("Doğrulandı", "ok"), "confirmed_unreliable": ("Kanıt sayılmaz", "bad"),
+                    "not_confirmed": ("Doğrulanmadı", "neutral")}.get(dec, ("Veri yetersiz", "wait"))
+    rows = [["Veri kalitesi", _Raw(f'<span class="pill {"ok" if q_ok else "wait"}">{"Uygun" if q_ok else "Dikkat"}</span>'), q_txt]]
+    g = res.get("gate")
+    if g:
+        lab, cls, txt = GATE[g["status"]]
+        failed = [c["label"] for c in g["checks"] if c["status"] == "fail"]
+        if failed:
+            txt += " Kalan: " + "; ".join(failed) + "."
+        rows.append(["Yöntemin güvenilirliği", _Raw(f'<span class="pill {cls}">{lab}</span>'), txt])
+    rows.append(["Sonuç", _Raw(f'<span class="pill {r_cls}">{r_lab}</span>'), PLAIN[dec]])
+    return ("<h2>Üç satırda durum</h2>" + _table(["Soru", "Durum", "Açıklama"], rows)
+            + '<div class="box neutral"><b>Bu rapor neyi söylemez</b><ul>'
+              "<li>Sinyalin para kazandırdığını ya da kazandırmadığını söylemez; işlem maliyeti hesaba katılmamıştır.</li>"
+              "<li>Neden-sonuç ilişkisi kurmaz; yalnızca sinyal ile sonraki fiyat davranışı arasındaki istatistiksel ilişkiye bakar.</li>"
+              "<li>Yalnızca planda yazılı iddiaları, yalnızca bu dönemde ve bu hisselerde sınar. Başka dönem için garanti vermez.</li>"
+              "<li>\"Doğrulanmadı\" sonucu sinyalin işe yaramadığını kanıtlamaz; veri azsa gerçek bir ilişki de görülmeyebilir.</li>"
+              "</ul></div>")
+
+
+def _gate_html(res: dict) -> str:
+    g = res.get("gate")
+    if not g:
+        return ""
+    pill = {"pass": ("Geçti", "ok"), "fail": ("Kaldı", "bad"), "not_run": ("Yapılmadı", "wait")}
+    h = ("<h3>Karara bağlanan denetimler</h3><p>Aşağıdakilerden biri kalırsa, istatistiksel eşik geçilse bile sonuç "
+         "doğrulama sayılmaz. Kural planda kilitlidir.</p>"
+         + _table(["Denetim", "Sonuç", "Ayrıntı"],
+                  [[c["label"], _Raw(f'<span class="pill {pill[c["status"]][1]}">{pill[c["status"]][0]}</span>'), c["detail"]]
+                   for c in g["checks"]]))
+    if res.get("placebo"):
+        h += ("<h3>Plasebo testleri: etkinin olmaması gereken yerler</h3>"
+              "<p>Aynı ölçüm, alarmın etkisinin bulunmaması gereken üç yerde tekrarlandı. Sinyalden önceki pencerede etki "
+              "çıkması, alarmın geleceği öngörmek yerine zaten olmuş bir fiyat hareketine tepki verdiğini gösterir; "
+              "bu durumda alarm sonrası ölçüm alarmı değil hareketin kendi devamını ölçer.</p>"
+              + _table(["Hipotez", "Plasebo", "Ufuk (bar)", "Sahte olay", "Etki", "Düzeltilmiş p", "Sonuç"],
+                       [[r["hypothesis"], PLACEBO[r["kind"]], r["horizon"], r["n"], _num(r["effect"], 5), _num(r["p_adj"]),
+                         _Raw(f'<span class="pill {pill[r["status"]][1]}">{pill[r["status"]][0]}</span>')]
+                        for r in res["placebo"]], (2, 3, 4, 5)))
+    return h
+
+
+PLACEBO = {"pre": "Sinyalden önceki pencere", "symbol": "Aynı an, başka hisse",
+           "day": "Aynı hisse ve saat, bir önceki gün"}
+
+
 def render(res: dict) -> str:
     """Sonuc nesnesinden HTML metni."""
     meta, lock = res["meta"], res["lock"]
     blocked = res["status"] == "blocked"
     head = HEADLINE["blocked"] if blocked else HEADLINE[res["decision"].replace("exploratory_", "")]
-    cls = "bad" if blocked else {"confirmed": "ok", "not_confirmed": "neutral"}.get(
+    cls = "bad" if blocked else {"confirmed": "ok", "not_confirmed": "neutral", "confirmed_unreliable": "bad"}.get(
         res["decision"].replace("exploratory_", ""), "wait")
     lock_label = {"locked": "KİLİTLİ PLAN", "exploratory": "KEŞİF (kilitsiz)", "blocked": "KİLİT UYARISI"}[lock["state"]]
     p = ['<!doctype html><html lang="tr"><head><meta charset="utf-8">',
@@ -215,6 +295,7 @@ def render(res: dict) -> str:
         p.append(_repro(res) + "</main></body></html>")
         return "".join(p)
     plan = res["plan"]
+    p.append(_plain_summary(res))
     if lock["state"] == "exploratory":
         p.append('<div class="box wait"><b>Bu çalıştırma keşif amaçlıdır.</b> Plan kilitlenmeden çalıştırıldı; sonuçlar doğrulayıcı kanıt sayılmaz.</div>')
     # test edilen sinyal
@@ -354,7 +435,7 @@ def render(res: dict) -> str:
             ex.append([m["hypothesis"], m["horizon"], REASONS.get(code, code), n])
     if ex:
         p.append("<h3>Hipotez bazında dışlananlar</h3>" + _table(["Hipotez", "Ufuk", "Gerekçe", "Sayı"], ex, (1, 3)))
-    p.append("<h2>Yöntem denetimi</h2>" + _audit_html(res.get("audit")))
+    p.append("<h2>Yöntem denetimi</h2>" + _gate_html(res) + _audit_html(res.get("audit")))
     p.append("<h2>Yöntem sınırları</h2><ul>"
              + ("<li>Anormal getiri piyasa modeliyle hesaplandı: hisse getirisi eksi (alfa + beta × endeks getirisi). Alfa ve beta her olay için yalnızca önceki "
                 f'{plan["abnormal_return"]["estimation_days"]} günün getirilerinden tahmin edilir; olay günü tahmine girmez.</li>'
@@ -363,6 +444,7 @@ def render(res: dict) -> str:
              "<li>İşlem takvimi, verilmişse takvim dosyasından, verilmemişse fiyat dosyasındaki günlerden alınır. Takvim verilmezse fiyatı hiç olmayan bir işlem günü fark edilmez. Yarım gün ve işlem durması eksik bar olarak görünür ve sayılır.</li>"
              "<li>Kontrol pencereleri yalnızca geçmişten seçilir. Alarmı tetikleyen fiyat hareketinin kendisi oynaklığı yükseltiyorsa, eşleştirme kuralı bunu tam ayıramayabilir; yöntem denetimindeki tetiklenen alarm dünyasına bakın. Böyle alarmlarda hipoteze <code>versus: naive_trigger</code> eklenerek alarm basit bir rakip kuralla yarıştırılabilir.</li>"
              "<li>Tavan ya da taban kilitli barlarda yüksek ve düşük eşittir, Parkinson oynaklığı sıfır çıkar.</li></ul>")
+    p.append("<h2>Terimler</h2>" + _table(["Terim", "Anlamı"], [[a, b] for a, b in GLOSSARY]))
     p.append(_repro(res) + "</main></body></html>")
     return "".join(p)
 

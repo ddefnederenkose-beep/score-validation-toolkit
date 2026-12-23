@@ -124,3 +124,32 @@ def test_unknown_plan_field_is_an_error(tmp_path, plan_dict):
     p = tmp_path / "plan.json"
     p.write_text(json.dumps(plan_dict), encoding="utf-8")
     assert main(["lock", "--plan", str(p), "--out", str(tmp_path / "locks")]) == 1
+
+
+def test_unreliable_method_is_not_reported_as_confirmed(tmp_path):
+    """Uctan uca: tetiklenen alarmda komut satiri 'confirmed' yerine 'confirmed_unreliable'
+    verir; rapor ustte sade ozetle bunu soyler ve plasebo tablosunu gosterir."""
+    import copy
+    import json
+
+    from svk.cli import DEMO_PLANS, main
+    from svk.contracts import validate_plan
+    from svk.synth import make_world, write_csv
+
+    plan = copy.deepcopy(DEMO_PLANS["anomaly"])
+    plan["plan_id"] = "tetik-v1"
+    pj = tmp_path / "plan.json"
+    pj.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+    vp = validate_plan(plan)
+    panel, sig, _ = make_world(vp, {"alarm": "triggered", "trigger_mult": 3.5, "n_days": 40}, 5)
+    sp, pp = write_csv(panel, sig, vp, tmp_path, "event")
+    assert main(["lock", "--plan", str(pj), "--out", str(tmp_path / "locks")]) == 0
+    out, js = tmp_path / "r.html", tmp_path / "r.json"
+    assert main(["run", "--lock", str(tmp_path / "locks" / "tetik-v1.lock"), "--signals", str(sp),
+                 "--prices", str(pp), "--out", str(out), "--json", str(js), "--synthetic"]) == 0
+    res = json.loads(js.read_text(encoding="utf-8"))
+    assert res["decision"] == "confirmed_unreliable" and res["gate"]["status"] == "fail"
+    html = out.read_text(encoding="utf-8")
+    for text in ("Üç satırda durum", "Kanıt sayılmaz", "Bu rapor neyi söylemez", "Sinyalden önceki pencere",
+                 "Sonuç doğrulama sayılmaz", "Terimler"):
+        assert text in html

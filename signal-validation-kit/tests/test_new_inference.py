@@ -217,3 +217,62 @@ def test_market_model_matches_statsmodels_and_removes_beta_exposure():
     car_a = ga.car(s, np.array([row]), np.array([ce]), k)[0]
     # fiyatin karesi basit getiride tam 2 kat degildir (r kare terimi); kalan fark o kadardir
     assert abs(car_m) < 1e-5 and abs(car_a) > 20 * abs(car_m)
+
+
+def _gate_plan():
+    plan = copy.deepcopy(DEMO_PLANS["anomaly"])
+    plan["inference"] = {"n_resamples": 199}
+    return validate_plan(plan)
+
+
+def test_placebo_before_signal_exposes_price_triggered_alarm_and_gate_blocks_confirmation():
+    """Fiyat hareketiyle tetiklenen, bilgi tasimayan alarm duz olcumde dogrulanir; sinyalden
+    onceki pencere plasebosu bunu yakalar ve karar 'dogrulandi' olmaz."""
+    from svk.runner import _headline, evaluate_gate
+    vp = _gate_plan()
+    res = analyze(vp, *make_world(vp, {"alarm": "triggered", "trigger_mult": 3.5, "n_days": 40}, 5)[:2])
+    assert _headline(res["members"]) == "confirmed"                  # tuzak: duz olcum dogruluyor
+    pre = next(r for r in res["placebo"] if r["kind"] == "pre")
+    assert pre["status"] == "fail" and pre["effect"] > 0
+    gate = evaluate_gate(vp, res, None)
+    assert gate["status"] == "fail"
+    assert any(c["code"] == "PLACEBO_PRE" and c["status"] == "fail" for c in gate["checks"])
+
+
+def test_gate_does_not_block_a_sound_alarm_with_a_real_effect():
+    from svk.runner import _headline, evaluate_gate
+    vp = _gate_plan()
+    res = analyze(vp, *make_world(vp, {"vol_effect": 0.3, "n_days": 40}, 7)[:2])
+    assert _headline(res["members"]) == "confirmed"
+    assert {r["kind"] for r in res["placebo"]} == {"pre", "symbol", "day"}
+    assert all(r["status"] == "pass" for r in res["placebo"])
+    assert evaluate_gate(vp, res, None)["status"] == "partial"       # sentetik denetim verilmedi
+    ok_audit = {"null_worlds": {"w": {"reps": 100, "families": {"A": {"false_rejects": 5, "ci": [0.02, 0.11], "alpha": 0.05}}}}}
+    assert evaluate_gate(vp, res, ok_audit)["status"] == "pass"
+    bad_audit = {"null_worlds": {"w": {"reps": 100, "families": {"A": {"false_rejects": 30, "ci": [0.21, 0.40], "alpha": 0.05}}}}}
+    assert evaluate_gate(vp, res, bad_audit)["status"] == "fail"
+    # karara baglanmayan dunya (bilgi amacli) kalsa da kapi kalmaz
+    info = {"gate_worlds": ["w"], "null_worlds": {**ok_audit["null_worlds"], "bilgi": bad_audit["null_worlds"]["w"]}}
+    assert evaluate_gate(vp, res, info)["status"] == "pass"
+
+
+def test_placebo_frames_are_shifted_copies_that_avoid_real_events():
+    from svk.event import placebo_frames
+    vp = _gate_plan()
+    panel, sig, _ = make_world(vp, {"n_days": 12, "n_symbols": 4}, 3)
+    g = Grid(panel, vp)
+    loc = locate(sig, panel, vp)
+    g.mark_events(loc, 12)
+    k = 6
+    fr = placebo_frames(g, loc, k)
+    ev = loc[loc["reason"] == ""]
+    pre = fr["pre"]
+    src = ev.loc[pre.index]
+    assert (pre["ca"] == src["ca"] - k).all() and (pre["ce"] == src["ce"] - k).all() and (pre["ca"] >= k).all()
+    real = set(zip(ev["s"], ev["row"], ev["ca"]))
+    for name in ("symbol", "day"):
+        f = fr[name]
+        assert len(f) and not (set(zip(f["s"], f["row"], f["ca"])) & real)
+        assert g.clean(f["s"].to_numpy(), f["row"].to_numpy(), f["ca"].to_numpy(), f["ce"].to_numpy(), k).all()
+    assert (fr["day"]["row"] == ev.loc[fr["day"].index, "row"] - 1).all()
+    assert (fr["symbol"]["s"] != ev.loc[fr["symbol"].index, "s"]).all()

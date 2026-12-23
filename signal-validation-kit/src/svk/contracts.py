@@ -24,7 +24,7 @@ _TOP = {
     "schema_version", "plan_id", "owner", "timezone", "signal_kind", "bar_minutes", "session",
     "benchmark_symbol", "entry", "universe", "data_cutoff", "hypotheses", "families",
     "inference", "control", "overlap", "score", "simulation", "notes", "status",
-    "signal_name", "signal_description", "abnormal_return",
+    "signal_name", "signal_description", "abnormal_return", "gate",
 }
 _HYP = {
     "id", "event_type", "signal_id", "target", "horizons", "primary", "direction", "family",
@@ -40,6 +40,7 @@ DEFAULTS = {
                 "slot_window": 12, "caliper": 0.25, "trigger_lookback_bars": 6,
                 "rival_min_distinct": 20},
     "overlap": {"rule": "first"},
+    "gate": {"enabled": True, "placebo_alpha": 0.05, "placebo_min_events": 20},
     "abnormal_return": {"model": "market_adjusted", "estimation_days": 20, "estimation_min_days": 10},
     "score": {"min_names": 5, "n_groups": 5},
     "simulation": {"pilot_reps": 200, "final_reps": 2000, "pilot_seed": 101, "final_seed": 202},

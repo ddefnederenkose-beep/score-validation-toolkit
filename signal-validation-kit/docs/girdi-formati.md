@@ -124,6 +124,21 @@ fiyat aralığı önceki `control.trigger_lookback_bars` barın ortalamasının 
 eşik aynı sayıda alarm üretecek şekilde veriden seçilir. Alarm fiyat hareketinden türüyorsa bu
 alan kullanılmalı ve geriye bakış, alarmın gerçek kuralına en yakın değere ayarlanmalıdır.
 
+İsteğe bağlı plan alanı `gate` (karar kapısı, varsayılan açık):
+`{"enabled": true, "placebo_alpha": 0.05, "placebo_min_events": 20}`. İstatistiksel eşik geçilse
+bile aşağıdakilerden biri kalırsa karar `confirmed` yerine `confirmed_unreliable` olur ("eşik
+geçildi ama yöntem güvenilir değil, kanıt sayılmaz"):
+
+- Yöntem denetimi dosyasında, karara bağlanan etkisiz sentetik dünyada yanlış doğrulama oranının
+  yüzde 95 alt sınırı ailenin alfasını aşıyorsa.
+- Olay verisinde üç plasebo testinden biri (iki yönlü, Holm düzeltmeli) reddediyorsa: sinyalden
+  önceki pencere, aynı anda başka hisse, aynı hisse ve saatte bir önceki gün.
+- Skor verisinde, kendi veride kesit içi karıştırma denetimi kalıyorsa.
+
+Denetimlerden biri çalıştırılmadıysa kapı "eksik" olarak raporlanır ve karar değişmez. Kural
+planla birlikte kilitlenir; sonuç görüldükten sonra kapatılamaz. Yarış (`versus`) ve `car`
+hedeflerinde plasebo testi yapılmaz.
+
 Örnek planlar: `svk demo` komutu `plan.json` dosyasını üretir (`--case anomaly`, `score`, `race`).
 
 ## 5. Matriks'e sorulacaklar

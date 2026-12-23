@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from . import SCHEMA_VERSION, __version__
-from .event import Grid, drop_overlaps, event_effects, rival_events
+from .event import Grid, drop_overlaps, event_effects, placebo_frames, rival_events
 from .io import load_prices, load_signals, locate
 from .lock import LockError, load_lock, sha256_file
 from .score import cross_sections, staleness, symbol_permutation_p
@@ -25,7 +25,69 @@ def _member(h, k, res, extra=None):
     return m
 
 
-def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False) -> dict:
+PLACEBO_LABEL = {"pre": "Sinyalden önceki pencere", "symbol": "Aynı an, başka hisse",
+                 "day": "Aynı hisse ve saat, bir önceki gün"}
+
+
+def _event_placebos(grid, ev, h, plan) -> list[dict]:
+    """Ana ufukta uc negatif kontrol. Aile ici Holm ile, cift tarafli."""
+    inf, g = plan["inference"], plan["gate"]
+    k = h["primary"]
+    rows = []
+    for name, f in placebo_frames(grid, ev, k).items():
+        eff = event_effects(grid, f, h["target"], k, plan) if len(f) else None
+        ok = (eff["reason"] == "") if eff is not None else None
+        r = cluster_boot_t(eff.loc[ok, "effect"], eff.loc[ok, "day"], n_resamples=inf["n_resamples"],
+                           block_days=inf["block_days"], rng=rng_for(inf["seed"], f"placebo|{h['id']}|{name}"),
+                           direction="two_sided") if eff is not None else {"n": 0, "p": None, "effect": None}
+        rows.append({"hypothesis": h["id"], "kind": name, "horizon": k, "n": r["n"],
+                     "effect": r["effect"], "p": r["p"],
+                     "tested": r["p"] is not None and r["n"] >= g["placebo_min_events"]})
+    adj = holm([r["p"] if r["tested"] else None for r in rows])
+    for r, a in zip(rows, adj):
+        r["p_adj"] = a if r["tested"] else None
+        r["status"] = "not_run" if not r["tested"] else ("fail" if a <= g["placebo_alpha"] else "pass")
+    return rows
+
+
+def evaluate_gate(plan: dict, res: dict, audit: dict | None) -> dict:
+    """Yontem denetimini tek bir duruma indirger: pass, fail ya da partial (bir kismi yapilmadi).
+
+    Kural planda kilitlidir. Bir sentetik etkisiz dunya, yanlis dogrulama oraninin %95 alt siniri
+    esigin ustundeyse kalir. Bir plasebo testi, duzeltilmis p degeri esigin altindaysa kalir.
+    Gecmek yontemin dogrulugunu kanitlamaz; yalnizca bilinen hata turlerinin gorulmedigini soyler."""
+    checks = []
+    worlds = (audit or {}).get("null_worlds", {})
+    gate_worlds = (audit or {}).get("gate_worlds") or list(worlds)
+    if not worlds:
+        checks.append({"code": "SYNTHETIC_NULL", "label": "Etkisiz sentetik dünya", "status": "not_run",
+                       "detail": "Yöntem denetimi dosyası verilmedi."})
+    for name in gate_worlds:
+        for fam, r in worlds.get(name, {}).get("families", {}).items():
+            bad = r["ci"][0] > r["alpha"]
+            checks.append({"code": "SYNTHETIC_NULL", "label": f"Etkisiz sentetik dünya: {name} (aile {fam})",
+                           "status": "fail" if bad else "pass",
+                           "detail": f'{r["false_rejects"]}/{worlds[name]["reps"]} yanlış doğrulama'})
+    if plan["signal_kind"] == "score":
+        dp = (audit or {}).get("data_placebo")
+        if not dp:
+            checks.append({"code": "DATA_SHUFFLE", "label": "Kendi veride kesit içi karıştırma",
+                           "status": "not_run", "detail": "Denetim çalıştırılmadı."})
+        for fam, r in (dp or {}).get("families", {}).items():
+            checks.append({"code": "DATA_SHUFFLE", "label": f"Kendi veride kesit içi karıştırma (aile {fam})",
+                           "status": "fail" if r["ci"][0] > r["alpha"] else "pass",
+                           "detail": f'{r["false_rejects"]}/{dp["reps"]} yanlış doğrulama'})
+    for r in res.get("placebo", []):
+        checks.append({"code": "PLACEBO_" + r["kind"].upper(),
+                       "label": f'{PLACEBO_LABEL[r["kind"]]} ({r["hypothesis"]})', "status": r["status"],
+                       "detail": "Yeterli sahte olay yok." if r["status"] == "not_run" else
+                       f'{r["n"]} sahte olay, düzeltilmiş p = {r["p_adj"]:.3f}'})
+    st = {c["status"] for c in checks}
+    status = "fail" if "fail" in st else ("partial" if "not_run" in st or not checks else "pass")
+    return {"status": status, "checks": checks}
+
+
+def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placebo: bool | None = None) -> dict:
     """Dogrulanmis plan, Panel ve sinyal tablosundan butun hipotez sonuclarini uretir.
 
     ``light`` simulasyon icindir: ayni kararlar, daha az ayrinti.
@@ -33,13 +95,18 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False) -> dic
     grid = Grid(panel, plan)
     loc = locate(sig, panel, plan)
     inf = plan["inference"]
-    members, flow, decay = [], {}, []
+    members, flow, decay, placebos = [], {}, [], []
+    if placebo is None:
+        placebo = not light
     kmax = max(k for h in plan["hypotheses"] for k in h["horizons"])
     if plan["signal_kind"] == "event":
         grid.mark_events(loc, kmax)
         for h in plan["hypotheses"]:
             ev = drop_overlaps(loc[loc["event_type"] == h["event_type"]], kmax)
             rival, theta = rival_events(grid, ev, kmax) if h.get("versus") else (None, None)
+            # negatif kontroller: yalnizca kontrollu hedefte ve rakipsiz olcumde anlamlidir
+            if placebo and plan["gate"]["enabled"] and h["target"] != "car" and rival is None:
+                placebos += _event_placebos(grid, ev, h, plan)
             for k in h["horizons"]:
                 eff = event_effects(grid, ev, h["target"], k, plan)
                 ok = eff["reason"] == ""
@@ -147,7 +214,8 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False) -> dic
             me = hyp[m["hypothesis"]].get("min_effect")
             if m["decision"] == "reject" and me is not None and abs(m["effect"]) < me:
                 m["decision"] = "reject_below_min_effect"
-    out = {"members": members, "any_reject": any(m["decision"].startswith("reject") for m in members)}
+    out = {"members": members, "any_reject": any(m["decision"].startswith("reject") for m in members),
+           "placebo": placebos}
     if light:
         return out
     r = loc["reason"]
@@ -202,8 +270,12 @@ def run(*, lock_path=None, plan_path=None, signals, prices, exploratory: bool = 
     res = analyze(plan, panel, sig)
     res.update(status="completed", meta=meta, lock=lock, plan=plan,
                quality={"prices": pq, "signals": sq}, decision=_headline(res["members"]))
-    if exploratory:
-        res["decision"] = "exploratory_" + res["decision"]
     if audit is not None:
         res["audit"] = audit
+    if plan["gate"]["enabled"]:
+        res["gate"] = evaluate_gate(plan, res, audit)
+        if res["decision"] == "confirmed" and res["gate"]["status"] == "fail":
+            res["decision"] = "confirmed_unreliable"
+    if exploratory:
+        res["decision"] = "exploratory_" + res["decision"]
     return res

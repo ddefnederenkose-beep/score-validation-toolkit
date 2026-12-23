@@ -91,7 +91,12 @@ def default_audit(plan: dict, reps: int, seed: int, with_power: bool = True) -> 
         base = {"kind": "score", "n_symbols": 30, "n_days": 60}
         nulls = {"Bilgisiz, kalıcı skor": dict(base)}
         notes, param, vals = {}, "score_ic", [0.03, 0.06, 0.1, 0.15]
-    a = {"label": f"{reps}", "reps": reps, "seed": seed, "notes": notes,
+    # karara baglanan dunyalar: yontemin temel kalibrasyonu. Tetiklenen alarm dunyasi rakipsiz
+    # olcumde bilgi amaclidir (o durumu gercek veride plasebo testleri yakalar); yarista karara girer.
+    gate_worlds = list(nulls)
+    if plan["signal_kind"] == "event" and not any(h.get("versus") for h in plan["hypotheses"]):
+        gate_worlds = ["Rastgele zamanlı alarm"]
+    a = {"label": f"{reps}", "reps": reps, "seed": seed, "notes": notes, "gate_worlds": gate_worlds,
          "null_worlds": {n: fpr_audit(plan, w, reps, seed) for n, w in nulls.items()}}
     if with_power:
         a["power"] = power_curve(plan, base, param, vals, [30, 60], max(50, reps // 2), seed + 1)

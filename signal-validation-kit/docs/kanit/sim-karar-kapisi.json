@@ -1,0 +1,94 @@
+{
+ "tarih": "2026-12-23",
+ "aciklama": "Karar kapisi (plasebo testleri) olcumu. Her satir 1000 sentetik dunya, n_resamples 199, sentetik denetim dosyasi verilmeden (yalnizca plasebolar).",
+ "alanlar": "confirmed = duz olcumde dogrulandi; gate_fail = en az bir plasebo kaldi; conf_and_pass = dogrulandi ve kapidan gecti; pre/symbol/day = kalan plasebo sayisi",
+ "40_gun_8_hisse": {
+  "tetiklenen_alarm_etki_yok": {
+   "confirmed": 999,
+   "gate_fail": 986,
+   "conf_and_pass": 14,
+   "pre": 986,
+   "symbol": 40,
+   "day": 23
+  },
+  "tetiklenen_alarm_esik_2.5": {
+   "confirmed": 1000,
+   "gate_fail": 1000,
+   "conf_and_pass": 0,
+   "pre": 1000,
+   "symbol": 51,
+   "day": 27
+  },
+  "tetiklenen_alarm_vol_of_vol_0.25": {
+   "confirmed": 1000,
+   "gate_fail": 961,
+   "conf_and_pass": 39,
+   "pre": 960,
+   "symbol": 54,
+   "day": 24
+  },
+  "rastgele_alarm_etki_yok": {
+   "confirmed": 23,
+   "gate_fail": 42,
+   "conf_and_pass": 23,
+   "pre": 11,
+   "symbol": 16,
+   "day": 18
+  },
+  "rastgele_alarm_etki_yok_vol_of_vol_0.25": {
+   "confirmed": 37,
+   "gate_fail": 27,
+   "conf_and_pass": 36,
+   "pre": 8,
+   "symbol": 8,
+   "day": 12
+  },
+  "rastgele_alarm_gercek_etki": {
+   "confirmed": 1000,
+   "gate_fail": 42,
+   "conf_and_pass": 958,
+   "pre": 11,
+   "symbol": 16,
+   "day": 18
+  },
+  "rastgele_alarm_buyuk_etki": {
+   "confirmed": 1000,
+   "gate_fail": 42,
+   "conf_and_pass": 958,
+   "pre": 11,
+   "symbol": 16,
+   "day": 18
+  }
+ },
+ "80_gun_12_hisse": {
+  "tetiklenen_alarm_etki_yok": {
+   "confirmed": 1000,
+   "gate_fail": 1000,
+   "conf_and_pass": 0,
+   "pre": 1000,
+   "symbol": 79,
+   "day": 24
+  },
+  "rastgele_alarm_etki_yok": {
+   "confirmed": 20,
+   "gate_fail": 50,
+   "conf_and_pass": 19,
+   "pre": 27,
+   "symbol": 13,
+   "day": 11
+  },
+  "rastgele_alarm_gercek_etki": {
+   "confirmed": 1000,
+   "gate_fail": 50,
+   "conf_and_pass": 950,
+   "pre": 27,
+   "symbol": 13,
+   "day": 11
+  }
+ },
+ "sinirlar": [
+  "Saglam bir alarm yuzde 4 ile 5 oraninda yanlislikla elenir (uc plasebo, Holm, alfa 0.05).",
+  "Olcum yalnizca bu sentetik dunyalarda yapildi; alarmin gercek kurali bilinmiyor.",
+  "Sinyalden onceki pencere plasebosu, alarm sonrasi etki alarm oncesine sizmiyorsa gecerlidir; alarm gec damgalaniyorsa gercek etki de bu testte kalir."
+ ]
+}

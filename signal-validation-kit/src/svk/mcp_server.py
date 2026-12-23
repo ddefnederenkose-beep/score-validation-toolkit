@@ -125,6 +125,11 @@ def _warnings(res: dict) -> list[str]:
         w.add("LEAKAGE_EXCLUDED")
     if "audit" not in res:
         w.add("NO_METHOD_AUDIT")
+    gate = res.get("gate", {}).get("status")
+    if gate == "fail":
+        w.add("METHOD_GATE_FAILED")
+    elif gate == "partial":
+        w.add("METHOD_GATE_PARTIAL")
     return sorted(w)
 
 

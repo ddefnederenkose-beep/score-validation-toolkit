@@ -241,6 +241,43 @@ def rival_events(grid: Grid, ev: pd.DataFrame, kmax: int) -> tuple[pd.DataFrame,
     return out, theta
 
 
+def placebo_frames(grid: Grid, ev: pd.DataFrame, k: int) -> dict[str, pd.DataFrame]:
+    """Etkinin OLMAMASI gereken uc sahte olay kumesi (negatif kontrol). Gercek sonuca bakmaz.
+
+    * ``pre``: ayni olaylar k bar geriye kaydirilir; "sonraki" pencere girise kadar olan k bardir
+      (sinyal barini icerir). Alarm gelecegi ongoruyorsa burada etki olmaz; alarm fiyat
+      hareketine tepki veriyorsa etki burada, yani alarmdan once gorunur.
+    * ``symbol``: ayni anlar bir sonraki hisseye atanir. Etki cikarsa olculen sey hisseye ozgu
+      degil, piyasa geneli bir harekettir.
+    * ``day``: ayni hisse, ayni saat, bir onceki islem gunu. Etki cikarsa kontrol pencereleri
+      gunun saatini ya da donemi dengeleyemiyordur.
+
+    Sahte olayin penceresi gercek bir olaya degiyorsa atilir (``pre`` haric: o zaten olayin
+    kendi oncesidir)."""
+    cols = ["s", "row", "ca", "ce", "day", "direction", "reason"]
+    ok = ev[ev["reason"] == ""][cols]
+    out = {}
+    pre = ok.assign(ca=ok["ca"] - k, ce=ok["ce"] - k)
+    out["pre"] = pre[pre["ca"] - k >= 0]
+    if len(ok):
+        syms = np.unique(ok["s"].to_numpy())
+        nxt = dict(zip(syms, np.roll(syms, -1)))
+        other = ok.assign(s=ok["s"].map(nxt)) if len(syms) > 1 else ok.iloc[:0]
+        frames = {"symbol": other}
+        if not grid.p.daily:
+            prev = ok[ok["row"] >= 1]
+            frames["day"] = prev.assign(row=prev["row"] - 1, day=prev["day"] - 1)
+        for name, f in frames.items():
+            if len(f):
+                inside = (f["ca"] - k >= 0) & (f["ce"] + k <= grid.C)
+                f = f[inside.to_numpy()]
+                clean = grid.clean(f["s"].to_numpy(), f["row"].to_numpy(), f["ca"].to_numpy(),
+                                   f["ce"].to_numpy(), k) if len(f) else np.zeros(0, bool)
+                f = f[clean]
+            out[name] = f
+    return out
+
+
 def event_effects(grid: Grid, ev: pd.DataFrame, target: str, k: int, plan: dict) -> pd.DataFrame:
     """Her olay icin hedef degeri (effect) ve analiz disi kalma gerekcesi (reason).
 

@@ -59,6 +59,19 @@ scipy 1.18.1. Hızlı test paketi: `python -m pytest` → 53 geçti (son çalı�
 | Piyasa modeli | `::test_market_model_matches_statsmodels_and_removes_beta_exposure` | Geçti |
 | İşlem takvimi dosyası | `tests/test_time_rules.py::test_calendar_keeps_missing_day_as_gap_and_drops_off_calendar_bars` | Geçti; yarım gün seans saati **yok** |
 
+## 23 Aralık: karar kapısı ve sade özet
+
+| Madde | Kanıt | Durum |
+|---|---|---|
+| Yöntem denetimi karara bağlı | `tests/test_new_inference.py::test_gate_does_not_block_a_sound_alarm_with_a_real_effect`, `tests/test_lock_report.py::test_unreliable_method_is_not_reported_as_confirmed` | Geçti |
+| Plasebo testleri (önceki pencere, başka hisse, önceki gün) | `::test_placebo_frames_are_shifted_copies_that_avoid_real_events`, `::test_placebo_before_signal_exposes_price_triggered_alarm_and_gate_blocks_confirmation` | Geçti |
+| Tetiklenen alarmda yanlış doğrulama | `docs/kanit/sim-karar-kapisi.json`: 40 günde 999/1.000 yerine 14/1.000; 80 günde 0/1.000; oynaklığın oynak olduğu dünyada 39/1.000 | Büyük ölçüde kapandı; yüzde 5 altında |
+| Sağlam alarmın yanlışlıkla elenmesi | Aynı dosya: gerçek etkili rastgele alarmda 42/1.000 (40 gün), 50/1.000 (80 gün) | Bedel: yüzde 4 ile 5 |
+| Raporun sade özeti | Üç satırlık durum tablosu, "bu rapor neyi söylemez" kutusu, terimler sözlüğü; örnek `examples/ornek-rapor-tetiklenen-alarm-sentetik.html` | Var |
+
+Sınır: sinyalden önceki pencere plasebosu, alarmın zaman damgası gecikmeliyse gerçek bir etkiyi
+de yakalar. Bu yüzden alarmın nasıl ve ne zaman damgalandığı sorusu açık kalmaya devam ediyor.
+
 ## Henüz yapılmayanlar
 
 Gerçek Quantex verisiyle tekrar (madde 02), kurum devri (madde 06), Claude masaüstü ile MCP
