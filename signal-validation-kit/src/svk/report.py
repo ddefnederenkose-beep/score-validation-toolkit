@@ -251,6 +251,117 @@ def plain_summary(res: dict) -> dict:
             "exploratory": res["decision"].startswith("exploratory_")}
 
 
+def _line_svg(xs, ys, *, lo=None, hi=None, ref=None, vline=None, xlab="", ylab="", ticks=None, label="Çizgi grafik"):
+    """Tek serili cizgi grafik. ys icinde None olabilir (bosluk). ref: yatay kesikli cizgi;
+    vline: dikey isaret; lo/hi: seritin alt ve ust siniri."""
+    pts = [(x, y) for x, y in zip(xs, ys) if y is not None]
+    if len(pts) < 2:
+        return ""
+    W, H, L, R, T, B_ = 680, 280, 56, 16, 30, 44
+    vals = [y for _, y in pts] + ([ref] if ref is not None else []) \
+        + [v for v in (lo or []) if v is not None] + [v for v in (hi or []) if v is not None]
+    y0, y1 = min(vals), max(vals)
+    pad = (y1 - y0) * 0.08 or 0.1
+    y0, y1 = y0 - pad, y1 + pad
+    x0, x1 = min(xs), max(xs)
+    X = lambda v: L + (v - x0) / max(x1 - x0, 1e-9) * (W - L - R)  # noqa: E731
+    Y = lambda v: T + (y1 - v) / (y1 - y0) * (H - T - B_)  # noqa: E731
+    o = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="{E(label)}" style="max-width:{W}px">']
+    for i in range(5):
+        v = y0 + (y1 - y0) * i / 4
+        o.append(f'<line x1="{L}" y1="{Y(v):.1f}" x2="{W - R}" y2="{Y(v):.1f}" stroke="#e6eaee"/>'
+                 f'<text x="{L - 6}" y="{Y(v) + 4:.1f}" font-size="12" text-anchor="end" fill="#5b6672">{_num(v, 2)}</text>')
+    if lo and hi:
+        band = [(x, a, b) for x, a, b in zip(xs, lo, hi) if a is not None and b is not None]
+        if len(band) > 1:
+            path = " ".join(f"{X(x):.1f},{Y(b):.1f}" for x, _, b in band) + " " + \
+                " ".join(f"{X(x):.1f},{Y(a):.1f}" for x, a, _ in reversed(band))
+            o.append(f'<polygon points="{path}" fill="#14202b" fill-opacity="0.10"/>')
+    if ref is not None:
+        o.append(f'<line x1="{L}" y1="{Y(ref):.1f}" x2="{W - R}" y2="{Y(ref):.1f}" stroke="#5b6672" stroke-dasharray="5 4"/>')
+    if vline is not None:
+        o.append(f'<line x1="{X(vline):.1f}" y1="{T}" x2="{X(vline):.1f}" y2="{H - B_}" stroke="#b3261e" stroke-dasharray="3 3"/>')
+    seg, segs = [], []
+    for x, y in zip(xs, ys):
+        if y is None:
+            if seg:
+                segs.append(seg)
+            seg = []
+        else:
+            seg.append((x, y))
+    if seg:
+        segs.append(seg)
+    for sg in segs:
+        o.append(f'<polyline fill="none" stroke="#14202b" stroke-width="2" points="{" ".join(f"{X(a):.1f},{Y(b):.1f}" for a, b in sg)}"/>')
+    for tx, tl in (ticks or []):
+        o.append(f'<text x="{X(tx):.1f}" y="{H - B_ + 16}" font-size="12" text-anchor="middle" fill="#5b6672">{E(str(tl))}</text>')
+    o.append(f'<text x="{(L + W - R) / 2}" y="{H - 6}" font-size="12" text-anchor="middle" fill="#5b6672">{E(xlab)}</text>')
+    if ylab:
+        o.append(f'<text x="{L}" y="14" font-size="12" fill="#5b6672">{E(ylab)}</text>')
+    o.append("</svg>")
+    return "".join(o)
+
+
+def _health_html(res: dict) -> str:
+    """Sinyal sagligi: betimleyici, karara girmez."""
+    from .health import FLAG_TEXT
+    hl = res.get("health")
+    if not hl:
+        return ""
+    h = ('<h2>Sinyal sağlığı</h2><p>Bu bölüm betimleyicidir: hipotez testi değildir ve karara girmez. '
+         'İşaretlenen gün "burada bir sorun var" demek değildir, "buraya bakın" demektir.</p>')
+
+    def flag_table(flags, fmt):
+        if not flags:
+            return '<p class="mut">İşaretlenen gün yok.</p>'
+        more = f'<p class="mut">İlk 15 satır gösteriliyor; toplam {len(flags)}.</p>' if len(flags) > 15 else ""
+        return _table(["Gün", "Ne görüldü", "Değer"],
+                      [[f["day"], FLAG_TEXT[f["code"]], fmt(f)] for f in flags[:15]], (2,)) + more
+
+    for sc in hl.get("scores", []):
+        n = len(sc["days"])
+        h += (f'<h3>Skor: {E(sc["signal_id"])}</h3>'
+              + _table(["Gösterge", "Değer"],
+                       [["Skor olan gün sayısı", n], ["Günlük hisse sayısı (ortanca)", _num(sc["median_names"], 0)],
+                        ["Günden güne sıralama benzerliği (ortanca)", _num(sc["median_rank_corr"], 2)],
+                        ["Bir hissede en uzun değişmeyen seri (gün)", sc["longest_unchanged_run"]]], (1,)))
+        idx = list(range(n))
+        step = max(1, n // 6)
+        svg = _line_svg(idx, sc["rank_corr"], xlab="gün", ylab="bir önceki günle sıralama korelasyonu",
+                        ticks=[(i, sc["days"][i][5:]) for i in range(0, n, step)], label="Günden güne sıralama benzerliği")
+        if svg:
+            h += ("<p>Sıralama benzerliği, hisselerin skor sırasının bir önceki güne ne kadar benzediğidir "
+                  "(1 = aynı sıra). Ani bir düşüş, skorun hesaplanma biçiminin değişmiş olabileceğini gösterir; "
+                  "öyleyse öncesi ve sonrası tek bir dönem gibi sınanmamalıdır.</p>" + svg)
+        h += flag_table(sc["flags"], lambda f: _num(f["value"], 2))
+    ev = hl.get("events")
+    if ev:
+        hours = ", ".join(f"{k}:00 → {v}" for k, v in sorted(ev["by_hour"].items(), key=lambda kv: int(kv[0])))
+        h += ("<h3>Alarm sıklığı</h3>"
+              + _table(["Gösterge", "Değer"],
+                       [["Gün başına alarm (ortanca)", _num(ev["median_per_day"], 1)],
+                        ["Bir günde en çok alarm", ev["max_per_day"]], ["Hiç alarm olmayan gün", ev["days_without"]],
+                        ["Alarmı olan hisse sayısı", ev["n_symbols_with_events"]],
+                        ["En çok alarm veren hissenin payı", _pct(ev["top_symbol_share"])],
+                        ["Saate göre alarm sayısı", hours]], (1,))
+              + flag_table(ev["flags"], lambda f: _num(f["value"], 0)))
+    for et, rows in (hl.get("profile") or {}).items():
+        if not rows:
+            continue
+        xs = [r["offset"] for r in rows]
+        svg = _line_svg(xs, [r["mean"] for r in rows], lo=[r["mean"] - 2 * r["se"] for r in rows],
+                        hi=[r["mean"] + 2 * r["se"] for r in rows], ref=1.0, vline=-0.5,
+                        xlab="giriş barına göre bar (0 = alarmdan sonraki ilk tam bar)", ylab="olağan düzeye oran",
+                        ticks=[(x, x) for x in xs if x % 3 == 0], label="Olay zamanı profili")
+        h += (f"<h3>Olay zamanı profili: {E(et)}</h3>"
+              "<p>Alarmın çevresinde, bar bar ortalama fiyat aralığı; aynı hissenin aynı saatteki olağan düzeyine oran "
+              "olarak (1 = olağan). Kırmızı çizgi, alarmın çaldığı barı (-1) alarmdan sonraki ilk tam bardan (0) ayırır. "
+              "Çizginin solundaki yükseliş, hareketin alarmla aynı barda ya da ondan önce başladığını gösterir; "
+              "yalnızca sağında yükseliş varsa hareket alarmı izlemiştir. Gölge, olayları bağımsız sayan "
+              "kaba bir belirsizlik bandıdır; karar için hipotez sonuçlarına bakın.</p>" + svg)
+    return h
+
+
 def _plain_summary(res: dict) -> str:
     ps = plain_summary(res)
     return ("<h2>Üç satırda durum</h2>" + _table(
@@ -435,6 +546,7 @@ def render(res: dict) -> str:
     if res.get("staleness") and res["staleness"]["unchanged_share"] is not None:
         st = res["staleness"]
         p.append(f'<p><b>Bayatlık göstergesi:</b> bir önceki gözlemle aynı kalan skorların payı {_pct(st["unchanged_share"])}; bütün hisselerin aynı kaldığı kesit sayısı {st["frozen_cross_sections"]}. Aynı değerin tekrarı güncelleme yapılmadığını kanıtlamaz, bakılması gereken yeri gösterir.</p>')
+    p.append(_health_html(res))
     # hipotezler
     p.append("<h2>Hipotez sonuçları</h2>" + _forest(res["members"]))
     rows = []

@@ -242,11 +242,16 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placeb
     flow = {"rows_valid": int(len(loc)), "located": int((r == "").sum()),
             "excluded_at_location": dict(Counter(r[r != ""]))}
     out["flow"] = flow
+    from .health import event_health, event_profile, score_health
     if plan["signal_kind"] == "score":
         out["staleness"] = staleness(sig)
         out["decay"] = decay
+        out["health"] = {"scores": score_health(sig)}
     else:
         out["event_types"] = dict(Counter(loc["event_type"]))
+        out["health"] = {"events": event_health(loc, panel),
+                         "profile": {et: event_profile(grid, drop_overlaps(loc[loc["event_type"] == et], kmax))
+                                     for et in sorted({h["event_type"] for h in plan["hypotheses"]})}}
     return out
 
 

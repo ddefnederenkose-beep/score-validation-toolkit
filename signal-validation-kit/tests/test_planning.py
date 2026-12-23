@@ -78,3 +78,49 @@ def test_sufficiency_cli_needs_dimensions(tmp_path, capsys):
     pj.write_text(json.dumps(DEMO_PLANS["score"], ensure_ascii=False), encoding="utf-8")
     assert main(["sufficiency", "--plan", str(pj), "--out", str(tmp_path / "s.json")]) == 1
     assert "[NO_DIMENSIONS]" in capsys.readouterr().err
+
+
+def test_score_health_marks_the_day_a_formula_change_reorders_symbols():
+    """Sagliksiz gun isareti: 30. gunden itibaren skorlar hisseler arasinda yeniden dagitilirsa
+    (formul degisikligi benzeri) o gun siralama kirilmasi olarak isaretlenir; dokunulmamis veride
+    o gun isaretlenmez. Bolum betimleyicidir, karari degistirmez."""
+    import numpy as np
+
+    from svk.health import score_health
+    vp = validate_plan(DEMO_PLANS["score"])
+    _, sig, _ = make_world(vp, {"kind": "score", "n_symbols": 30, "n_days": 60}, 4)
+    clean = score_health(sig)[0]
+    days = sorted(sig["ts"].dt.date.unique())
+    cut = days[30]
+    assert not any(f["day"] == str(cut) for f in clean["flags"])
+    assert clean["median_names"] == 30 and 0.5 < clean["median_rank_corr"] < 1
+    syms = sorted(sig["symbol"].unique())
+    perm = dict(zip(syms, np.random.default_rng(1).permutation(syms)))
+    late = sig["ts"].dt.date >= cut
+    look = sig.set_index(["ts", "symbol"])["value"]
+    moved = sig.copy()
+    moved.loc[late, "value"] = look.reindex(list(zip(sig.loc[late, "ts"], sig.loc[late, "symbol"].map(perm)))).to_numpy()
+    flags = score_health(moved)[0]["flags"]
+    assert any(f["code"] == "RANK_BREAK" and f["day"] == str(cut) for f in flags)
+    # donmus kesit ve kapsama dususu
+    frozen = sig.copy()
+    d5, d6 = days[5], days[6]
+    prev = frozen[frozen["ts"].dt.date == d5].set_index("symbol")["value"]
+    m6 = frozen["ts"].dt.date == d6
+    frozen.loc[m6, "value"] = frozen.loc[m6, "symbol"].map(prev).to_numpy()
+    thin = frozen[~((frozen["ts"].dt.date == days[10]) & frozen["symbol"].isin(syms[:10]))]
+    codes = {(f["day"], f["code"]) for f in score_health(thin)[0]["flags"]}
+    assert (str(d6), "FROZEN") in codes and (str(days[10]), "COVERAGE_DROP") in codes
+
+
+def test_event_profile_shows_move_before_a_triggered_alarm_and_after_a_real_effect():
+    from svk.runner import analyze
+    vp = validate_plan({**copy.deepcopy(DEMO_PLANS["anomaly"]), "inference": {"n_resamples": 199}})
+    trig = analyze(vp, *make_world(vp, {"alarm": "triggered", "trigger_mult": 3.5}, 5)[:2])
+    prof = {r["offset"]: r["mean"] for r in trig["health"]["profile"]["anomaly"]}
+    assert prof[-1] > 2 and max(prof[j] for j in range(-12, -1)) < 1.3     # hareket alarm barinda
+    eff = analyze(vp, *make_world(vp, {"vol_effect": 1.0}, 5)[:2])
+    prof = {r["offset"]: r["mean"] for r in eff["health"]["profile"]["anomaly"]}
+    assert abs(prof[-1] - 1) < 0.25 and min(prof[j] for j in range(1, 5)) > 1.5   # hareket alarmdan sonra
+    ev = eff["health"]["events"]
+    assert ev["median_per_day"] > 0 and sum(ev["per_day"]) == eff["flow"]["located"] and ev["flags"] == []

@@ -96,6 +96,16 @@ doğrudur ve karar kapısının yaklaşık yüzde 5'lik eleme payını içermez.
 Sınır: kısmen fiyata bağlı alarm (AUC 0,6 ile 0,9 arası) sınanmadı; sentetik üretici yalnızca iki
 ucu üretiyor. Teşhis yalnızca fiyat aralığına bakar.
 
+## 23 Aralık: sinyal sağlığı (betimleyici)
+
+| Madde | Kanıt | Durum |
+|---|---|---|
+| Skor sağlığı: kapsama, donmuş kesit, sıralama kırılması | `tests/test_planning.py::test_score_health_marks_the_day_a_formula_change_reorders_symbols`; 100 sentetik dünyada gömülen kırılma günü 100 / 100 işaretlendi, dokunulmamış 100 dünyada (6.000 gün) toplam 12 gün işaretlendi | Var; karara girmez |
+| Alarm sıklığı ve olay zamanı profili | `::test_event_profile_shows_move_before_a_triggered_alarm_and_after_a_real_effect` | Var; karara girmez |
+
+Bu bölüm hipotez testi değildir. İşaretlenen gün bir bulgu değil, bakılacak yerdir; eşik
+(ortancadan 5 sağlam sapma) yalnızca sentetik skorlarda denendi.
+
 ## Henüz yapılmayanlar
 
 Gerçek Quantex verisiyle tekrar (madde 02), kurum devri (madde 06), Claude masaüstü ile MCP
