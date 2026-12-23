@@ -40,7 +40,7 @@ scipy 1.18.1. Hızlı test paketi: `python -m pytest` → 53 geçti (son çalı�
 | Başka çalışmanın kimliği, izin dışı klasör, yol ya da komut içeren kimlik reddedilir | 6 durum reddedildi | `::test_refusals` | Geçti |
 | Bozuk kilit çalıştırılmaz | `blocked` | `::test_broken_lock_is_blocked_not_run` | Geçti |
 | Tekrarlanan istek üzerine yazmaz | `reused: true` | `::test_stdio_client_matches_cli` | Geçti |
-| Plan ya da kilit yazan araç yok | 5 araç, hepsi okuma ya da çalıştırma | `::test_server_has_no_tool_that_writes_plans_or_locks` | Geçti |
+| Plan ya da kilit yazan araç yok | 7 araç, hepsi okuma ya da çalıştırma | `::test_server_has_no_tool_that_writes_plans_or_locks` | Geçti |
 | Yanıtlarda ham satır, yol, HTML yok | Yok | `::test_stdio_client_matches_cli` | Geçti |
 | Günlüklerde ham veri yok | Hata mesajına veri satırı konup çalıştırma düşürüldü; günlükte, durum dosyasında ve özette satır yok | `::test_failure_log_and_status_carry_no_raw_data` | Geçti |
 | Boyut sınırı | Sınırı aşan dosya `FILE_TOO_LARGE` ile reddedildi | `::test_file_size_limit_refuses` | Geçti; süre sınırı **yok** |
@@ -71,6 +71,19 @@ scipy 1.18.1. Hızlı test paketi: `python -m pytest` → 53 geçti (son çalı�
 
 Sınır: sinyalden önceki pencere plasebosu, alarmın zaman damgası gecikmeliyse gerçek bir etkiyi
 de yakalar. Bu yüzden alarmın nasıl ve ne zaman damgalandığı sorusu açık kalmaya devam ediyor.
+
+## 23 Aralık: plan denetçisi ve veri yeterliliği
+
+| Madde | Kanıt | Durum |
+|---|---|---|
+| Plan denetçisi (`svk lint`) | `tests/test_planning.py::test_plan_that_can_never_reject_is_an_error_and_is_not_locked`, `::test_lint_flags_design_weaknesses`, `::test_demo_plans_have_no_errors_or_warnings` | Geçti |
+| Hatalı plan kilitlenmez | Aynı ilk test: `svk lock` çıkış 1, kilit dosyası yok; `--allow-errors` ile geçer | Geçti |
+| Veri yeterliliği (`svk sufficiency`) | `::test_sufficiency_separates_no_effect_from_large_effect`, `::test_dims_from_data_reads_only_counts` | Geçti; yalnızca sentetik dünyada ölçer |
+| MCP: sonucu açıkla | `tests/test_mcp.py::test_explain_result_gives_fixed_plain_text_without_data` (gerçek stdio istemcisi) | Geçti |
+| MCP: veri yeterliliği | `::test_check_sufficiency_runs_in_background_and_caches` | Geçti |
+
+Sınır: veri yeterliliği, sentetik dünyanın oynaklık yapısı gerçek veriye benzediği ölçüde
+doğrudur ve karar kapısının yaklaşık yüzde 5'lik eleme payını içermez.
 
 ## Henüz yapılmayanlar
 

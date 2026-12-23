@@ -128,7 +128,69 @@ def cmd_demo(a) -> int:
     return 0
 
 
+_LEVEL = {"error": "HATA  ", "warn": "UYARI ", "info": "BILGI "}
+
+
+def _print_findings(findings) -> None:
+    for f in findings:
+        print(f"{_LEVEL[f['level']]}[{f['code']}] {f['text']}")
+
+
+def cmd_lint(a) -> int:
+    from .contracts import validate_plan
+    from .planning import lint_plan
+    plan = load_lock(a.lock)[0] if a.lock else validate_plan(json.loads(Path(a.plan).read_text(encoding="utf-8")))
+    findings = lint_plan(plan)
+    if a.json:
+        Path(a.json).write_text(json.dumps(findings, ensure_ascii=False, indent=1), encoding="utf-8")
+    _print_findings(findings)
+    n = {k: sum(f["level"] == k for f in findings) for k in _LEVEL}
+    print(f"plan denetimi: {n['error']} hata, {n['warn']} uyari, {n['info']} bilgi")
+    return 1 if n["error"] else 0
+
+
+def cmd_sufficiency(a) -> int:
+    from .contracts import validate_plan
+    from .planning import dims_from_data, sufficiency
+    plan = load_lock(a.lock)[0] if a.lock else validate_plan(json.loads(Path(a.plan).read_text(encoding="utf-8")))
+    dims = {}
+    if a.signals and a.prices:
+        from .io import load_prices, load_signals
+        panel, _ = load_prices(a.prices, plan, a.calendar)
+        sig, _ = load_signals(a.signals, plan)
+        dims = dims_from_data(plan, panel, sig)
+    n_sym = a.symbols or dims.get("n_symbols")
+    if not n_sym:
+        raise InputError("NO_DIMENSIONS", "hisse sayisi icin --symbols ya da --signals ile --prices verin")
+    have = dims.get("n_days_data")
+    days = [int(x) for x in a.days.split(",")] if a.days else sorted({have, 2 * have} if have else {30, 60, 120})
+    if max(days) > 750:
+        raise InputError("TOO_MANY_DAYS", "gun sayisi 750 degerini asamaz")
+    effects = [float(x) for x in a.effects.split(",")] if a.effects else None
+    rate = a.event_rate if a.event_rate is not None else dims.get("event_rate")
+    out = sufficiency(plan, n_symbols=n_sym, days=days, effects=effects, event_rate=rate, reps=a.reps,
+                      seed=plan["simulation"]["pilot_seed"] + 2, target_power=a.power)
+    out["data"] = dims
+    Path(a.out).write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"etki olcusu: {out['unit']}")
+    print(f"{n_sym} hisse" + (f", verideki sure {have} gun" if have else "") + f", her hucre {a.reps} sentetik deneme")
+    print("etki      " + "".join(f"{d:>5} gun" for d in out["days"]) + f"   yuzde {a.power * 100:.0f} guc icin")
+    for ans in out["answers"]:
+        cells = "".join(f"{r['power'] * 100:>8.0f}%" for r in out["rows"] if r["effect"] == ans["effect"])
+        need = f"{ans['days_needed']} gun" if ans["days_needed"] else "bu aralikta ulasilmadi"
+        print(f"{ans['effect']:<10g}{cells}   {need}")
+    print("Not: sentetik dunyada olculmustur; gercek veride oynaklik ve alarm dagilimi farkliysa sonuc degisir.")
+    return 0
+
+
 def cmd_lock(a) -> int:
+    from .contracts import validate_plan
+    from .planning import lint_plan
+    findings = lint_plan(validate_plan(json.loads(Path(a.plan).read_text(encoding="utf-8"))))
+    _print_findings([f for f in findings if f["level"] != "info"])
+    if any(f["level"] == "error" for f in findings) and not a.allow_errors:
+        raise PlanError("plan denetimi hata buldu; kilit olusturulmadi (ayrinti: svk lint). "
+                        "Bilerek kilitlemek icin --allow-errors")
     p = create_lock(a.plan, a.out, approver=a.approver)
     plan, info = load_lock(p)
     print(f"kilit: {p}\nplan_sha256: {info['plan_sha256']}\nkilit zamani (UTC): {info['locked_at_utc']}")
@@ -201,7 +263,29 @@ def main(argv=None) -> int:
     s.add_argument("--plan", required=True)
     s.add_argument("--out", required=True)
     s.add_argument("--approver", default="")
+    s.add_argument("--allow-errors", action="store_true", help="plan denetimi hata bulsa da kilitler")
     s.set_defaults(fn=cmd_lock)
+    s = sub.add_parser("lint", help="plan denetcisi: kilitten once tasarim zayifliklarini listeler")
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--plan")
+    g.add_argument("--lock")
+    s.add_argument("--json")
+    s.set_defaults(fn=cmd_lint)
+    s = sub.add_parser("sufficiency", help="veri yeterliligi: hangi etki kac gunde yakalanir")
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--plan")
+    g.add_argument("--lock")
+    s.add_argument("--out", required=True)
+    s.add_argument("--signals", help="verilirse hisse, gun ve alarm sikligi veriden okunur")
+    s.add_argument("--prices")
+    s.add_argument("--calendar")
+    s.add_argument("--symbols", type=int)
+    s.add_argument("--event-rate", type=float, help="hisse-gun basina alarm olasiligi")
+    s.add_argument("--days", help="virgulle ayrilmis gun sayilari, or. 30,60,120")
+    s.add_argument("--effects", help="virgulle ayrilmis etki buyuklukleri")
+    s.add_argument("--reps", type=int, default=100)
+    s.add_argument("--power", type=float, default=0.8)
+    s.set_defaults(fn=cmd_sufficiency)
     s = sub.add_parser("verify", help="kilidi (ve istenirse plan dosyasini) denetler")
     s.add_argument("--lock", required=True)
     s.add_argument("--plan")

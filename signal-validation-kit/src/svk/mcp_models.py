@@ -49,3 +49,44 @@ class Summary(BaseModel):
     hypotheses: list[HypothesisSummary] = []
     warnings: list[str] = []
     report_id: str | None = None
+
+
+class PlainRow(BaseModel):
+    question: str
+    status: str
+    text: str
+
+class GateCheck(BaseModel):
+    code: str
+    label: str
+    status: str
+    detail: str
+
+class Explanation(BaseModel):
+    run_id: str | None = None
+    status: str
+    error_code: str | None = None
+    decision: str | None = None
+    headline: str | None = None
+    rows: list[PlainRow] = []
+    gate_checks: list[GateCheck] = []
+    not_claimed: list[str] = []
+    next_step: str | None = None
+
+class SufficiencyAnswer(BaseModel):
+    effect: float
+    power_at_data_days: float | None = None
+    days_needed: int | None = None
+
+class Sufficiency(BaseModel):
+    status: str
+    error_code: str | None = None
+    unit: str | None = None
+    n_symbols: int | None = None
+    data_days: int | None = None
+    located: int | None = None
+    days_tried: list[int] = []
+    target_power: float | None = None
+    reps: int | None = None
+    answers: list[SufficiencyAnswer] = []
+    note: str | None = None

@@ -24,7 +24,7 @@ from pathlib import Path
 
 from . import SCHEMA_VERSION, __version__
 from .lock import LockError, canonical, load_lock, sha256_bytes, sha256_file
-from .mcp_models import Info, RunState, Summary, Validation
+from .mcp_models import Explanation, Info, RunState, Sufficiency, Summary, Validation
 
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 log = logging.getLogger("svk.mcp")
@@ -147,6 +147,101 @@ def summarize(res: dict, run_id: str) -> dict:
             "warnings": _warnings(res), "report_id": f"{run_id}_html"}
 
 
+def explain(res: dict, run_id: str) -> dict:
+    """Sonucun sade dille aciklamasi. Yalnizca karar, denetim sonuclari ve sabit metinler; satir yok."""
+    if res["status"] == "blocked":
+        return {"run_id": run_id, "status": "blocked", "decision": "blocked", "error_code": res["lock"]["code"],
+                "headline": "Kilit denetimi başarısız. Resmî karar üretilmedi.",
+                "next_step": "Plan bilinçli olarak değiştiyse yeni bir plan kimliğiyle yeni kilit oluşturun."}
+    from .report import plain_summary
+    ps = plain_summary(res)
+    return {"run_id": run_id, "status": "completed", "decision": res["decision"], "headline": ps["headline"],
+            "rows": [{k: r[k] for k in ("question", "status", "text")} for r in ps["rows"]],
+            "gate_checks": res.get("gate", {}).get("checks", []),
+            "not_claimed": ps["not_claimed"], "next_step": ps["next_step"]}
+
+
+def do_explain(ws: Workspace, run_id: str) -> dict:
+    st = ws.status(run_id)
+    if st["status"] not in {"completed", "blocked"}:
+        return {k: st[k] for k in ("run_id", "status", "error_code") if k in st}
+    f = ws.run_dir(run_id) / "explain.json"
+    if not f.is_file():     # onceki surumle uretilmis calistirma
+        raise ToolRefusal("EXPLANATION_NOT_AVAILABLE")
+    return json.loads(f.read_text(encoding="utf-8"))
+
+
+SUFF_REPS = 40
+SUFF_NOTE = ("Sentetik dünyada ölçülmüştür; hisse sayısı, gün sayısı ve alarm sıklığı veriden alınır, "
+             "fiyat ve sinyal değerleri alınmaz. Gerçek veride oynaklık yapısı farklıysa sonuç değişir. "
+             "Karar kapısının yaklaşık yüzde 5'lik eleme payı dahil değildir.")
+
+
+def do_sufficiency(ws: Workspace, dataset_id: str, lock_id: str, wait: bool = False) -> dict:
+    """Veri yeterliligini arka planda, ayri surecte hesaplar. Ilk cagri isi baslatir ve 'queued'
+    dondurur; ayni girdilerle sonraki cagri 'running' ya da saklanan sonucu verir."""
+    import subprocess
+    import sys
+    sig, px, lock, _, cal = ws.resolve(dataset_id, lock_id)
+    try:
+        load_lock(lock)
+    except LockError as e:
+        raise ToolRefusal(e.code) from None
+    key = {"what": "sufficiency", "lock": sha256_file(lock), "signals": sha256_file(sig),
+           "prices": sha256_file(px), "svk": __version__, "reps": SUFF_REPS}
+    job = "s" + sha256_bytes(canonical(key))[:15]
+    d = ws.run_dir(job)
+    f, err = d / "sufficiency.json", d / "error.txt"
+
+    def work():
+        cmd = [sys.executable, "-m", "svk.cli", "sufficiency", "--lock", str(lock), "--signals", str(sig),
+               "--prices", str(px), "--out", str(d / "partial.json"), "--reps", str(SUFF_REPS)] \
+            + (["--calendar", str(cal)] if cal else [])
+        try:
+            r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                               timeout=ws.max_seconds or None, text=True, encoding="utf-8", errors="replace")
+        except subprocess.TimeoutExpired:
+            err.write_text("TIMEOUT", encoding="utf-8")
+            return
+        if r.returncode == 0 and (d / "partial.json").is_file():
+            os.replace(d / "partial.json", f)
+        else:
+            m = _CODE_RE.search(r.stderr or "")
+            err.write_text(m.group(1) if m else "INPUT_ERROR", encoding="utf-8")
+
+    with ws._mutex:
+        t = ws._threads.get(job)
+        if not f.is_file():
+            if t is not None and t.is_alive():
+                if not wait:
+                    return {"status": "running"}
+            elif err.is_file():
+                code = err.read_text(encoding="utf-8").strip()
+                err.unlink()            # bir sonraki cagri yeniden dener
+                raise ToolRefusal(code)
+            else:
+                if sum(x.is_alive() for x in ws._threads.values()) >= ws.max_concurrent:
+                    raise ToolRefusal("BUSY")
+                d.mkdir(parents=True, exist_ok=True)
+                t = threading.Thread(target=work, name=job, daemon=False)
+                ws._threads[job] = t
+                t.start()
+                if not wait:
+                    return {"status": "queued"}
+    if not f.is_file():
+        t.join()
+        if not f.is_file():
+            return do_sufficiency(ws, dataset_id, lock_id)
+    out = json.loads(f.read_text(encoding="utf-8"))
+    have = out["data"].get("n_days_data")
+    at = {r["effect"]: r["power"] for r in out["rows"] if r["n_days"] == have}
+    return {"status": "completed", "unit": out["unit"], "n_symbols": out["world"]["n_symbols"], "data_days": have,
+            "located": out["data"].get("located"), "days_tried": out["days"], "target_power": out["target_power"],
+            "reps": out["reps"], "note": SUFF_NOTE,
+            "answers": [{"effect": a["effect"], "power_at_data_days": at.get(a["effect"]),
+                         "days_needed": a["days_needed"]} for a in out["answers"]]}
+
+
 def do_validate(ws: Workspace, dataset_id: str, lock_id: str) -> dict:
     from .io import InputError, load_prices, load_signals, locate
     sig, px, lock, _, cal = ws.resolve(dataset_id, lock_id)
@@ -226,6 +321,7 @@ def do_run(ws: Workspace, dataset_id: str, lock_id: str, wait: bool = False) -> 
                     res["run_id"] = run_id
                     (d / "report.html").write_text(render(res), encoding="utf-8")
                 (d / "summary.json").write_text(json.dumps(summarize(res, run_id)), encoding="utf-8")
+                (d / "explain.json").write_text(json.dumps(explain(res, run_id)), encoding="utf-8")
                 ws._write_status(run_id, status=res["status"],
                                  **({"error_code": res["lock"]["code"]} if res["status"] == "blocked" else {}))
             except Exception as e:  # ham veri gunluge yazilmaz: yalnizca hata turu
@@ -261,7 +357,8 @@ def build_server(config_path: str | Path):
     server = MCPServer(
         "svk", version=__version__,
         instructions=("Yerel sinyal dogrulama kiti. Yalnizca kayitli veri kumesi ve kilit kimlikleriyle "
-                      "calisir. Plan yazmaz, kilit olusturmaz, ufuk degistirmez."))
+                      "calisir. Plan yazmaz, kilit olusturmaz, ufuk degistirmez. Sonucu yorumlarken explain_result "
+                      "aracinin metnine bagli kalin; rapordan fazlasini iddia etmeyin."))
 
     def guarded(model, fn, *a):
         try:
@@ -292,6 +389,19 @@ def build_server(config_path: str | Path):
                              "rapor kimligini dondurur. Ham satir ya da HTML dondurmez.")
     def get_report_summary(run_id: str) -> Summary:
         return guarded(Summary, do_summary, run_id)
+
+    @server.tool(description="Tamamlanan calistirmanin sonucunu sade dille aciklar: uc satirlik durum, "
+                             "karara baglanan denetimler, raporun soylemedikleri ve onerilen sonraki adim. "
+                             "Metinler sabittir; ham veri dondurmez.")
+    def explain_result(run_id: str) -> Explanation:
+        return guarded(Explanation, do_explain, run_id)
+
+    @server.tool(description="Kayitli veri kumesinin boyutlariyla (hisse, gun, alarm sikligi) sentetik "
+                             "denemeler yapar: hangi buyuklukte etki bu veriyle yuzde kac olasilikla "
+                             "yakalanir, yetmiyorsa kac gun gerekir. Ilk cagri isi baslatir (queued); "
+                             "sonuc icin ayni girdilerle bir iki dakika sonra yeniden cagirin.")
+    def check_sufficiency(dataset_id: str, lock_id: str) -> Sufficiency:
+        return guarded(Sufficiency, do_sufficiency, dataset_id, lock_id)
 
     return server, ws
 

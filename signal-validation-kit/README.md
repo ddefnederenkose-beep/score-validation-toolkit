@@ -41,14 +41,25 @@ rapora girer; birkaç dakika sürer.
 
 1. **Planı yazın.** Veriye bakmadan. Alanlar için `docs/girdi-formati.md`, örnek için
    `demo/plan.json`.
-2. **Kilitleyin.**
+2. **Planı denetleyin ve verinin yetip yetmeyeceğine bakın** (kilitten önce).
+   ```
+   svk lint --plan plan.json
+   svk sufficiency --plan plan.json --symbols 30 --days 30,60,120 --out yeterlilik.json
+   ```
+   `lint` şemayı değil tasarımı sınar: hiç reddedemeyecek plan, seansa sığmayan ufuk, çok fazla
+   sınama gibi durumları hata, uyarı ya da bilgi olarak listeler. `sufficiency`, planın kendisiyle
+   sentetik denemeler yapar ve "hangi büyüklükte etki kaç günde yüzde 80 olasılıkla yakalanır"
+   tablosunu verir. `--signals` ve `--prices` verilirse hisse sayısı, gün sayısı ve alarm sıklığı
+   veriden okunur; sonuçlara bakılmaz.
+3. **Kilitleyin.**
    ```
    svk lock --plan plan.json --out locks/ --approver "ad"
    ```
+   Plan denetimi hata bulursa kilit oluşturulmaz (`--allow-errors` ile bilerek geçilebilir).
    `locks/<plan_id>.lock` ve `locks/ledger.jsonl` dosyalarını veriyi açmadan önce kurumun sürüm
    geçmişine ekleyin. Bir özet tek başına planın veriden önce yazıldığını kanıtlamaz; bunu
    kanıtlayan, kilidin sürüm geçmişindeki tarihidir.
-3. **Yöntemi denetleyin** (isteğe bağlı, önerilir).
+4. **Yöntemi denetleyin** (isteğe bağlı, önerilir).
    ```
    svk audit --lock locks/plan.lock --out audit.json          # pilot
    svk audit --lock locks/plan.lock --out audit.json --final  # nihai tekrar sayısı
@@ -56,7 +67,7 @@ rapora girer; birkaç dakika sürer.
    Skor verisinde `--signals scores.csv --prices bars.csv` eklenirse, kendi verinizde kesit içi
    karıştırma denetimi de yapılır: skorlar her kesitte hisseler arasında rastgele dağıtılır ve
    yöntemin bilgisiz skoru ne sıklıkla doğruladığı sayılır. Gerçek sonuca bakmaz.
-4. **Çalıştırın.**
+5. **Çalıştırın.**
    ```
    svk run --lock locks/plan.lock --signals events.csv --prices bars.csv \
            --audit audit.json --out report.html
@@ -101,6 +112,8 @@ svk mcp --config local.json
 | `run_validation` | Çalıştırmayı başlatır, `run_id` döndürür. Aynı girdide tamamlanmış işi bulur. |
 | `get_run_status` | `queued`, `running`, `completed`, `blocked`, `error`. |
 | `get_report_summary` | Karar, örnek sayıları, uyarı kodları, yerel rapor kimliği. |
+| `explain_result` | Sonucun sade dille açıklaması: üç satırlık durum, karara bağlanan denetimler, raporun söylemedikleri, önerilen sonraki adım. Metinler sabittir. |
+| `check_sufficiency` | Kayıtlı verinin boyutlarıyla veri yeterliliği: hangi etki bu veriyle yüzde kaç olasılıkla yakalanır, yetmiyorsa kaç gün gerekir. İlk çağrı işi başlatır, sonuç aynı girdilerle yeniden çağrılarak alınır. |
 
 Asistan yalnızca ayar dosyasında kayıtlı veri kümesi ve kilit kimliklerini kullanabilir. Dosya
 yolu, URL ya da komut kabul edilmez. Plan yazamaz, kilit oluşturamaz, ufuk değiştiremez.

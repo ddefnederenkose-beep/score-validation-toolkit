@@ -11,6 +11,10 @@ pytest.importorskip("mcp")
 from svk.mcp_server import ToolRefusal, Workspace, do_run, do_summary, do_validate  # noqa: E402
 
 
+TOOLS = ["server_info", "validate_inputs", "run_validation", "get_run_status", "get_report_summary",
+         "explain_result", "check_sufficiency"]
+
+
 @pytest.fixture
 def ws_dir(demo, tmp_path):
     out, res = demo
@@ -54,7 +58,7 @@ def test_stdio_client_matches_cli(ws_dir):
     ids = {"dataset_id": "demo-anomali", "lock_id": "demo-anomaly-v1"}
     names, r = _call_all(config, [("server_info", {}), ("validate_inputs", ids), ("run_validation", ids),
                                   ("_wait", {}), ("_summary", {}), ("run_validation", ids)])
-    assert names == ["server_info", "validate_inputs", "run_validation", "get_run_status", "get_report_summary"]
+    assert names == TOOLS
     info, val, start, done, summary, again = r
     assert info["datasets"] == ["demo-anomali", "kacak"] and val["ok"] and val["located"] == res["flow"]["located"]
     assert done["status"] == "completed" and summary["decision"] == res["decision"]
@@ -109,7 +113,7 @@ def test_server_has_no_tool_that_writes_plans_or_locks(ws_dir):
     from svk.mcp_server import build_server
     server, _ = build_server(ws_dir[0])
     names = {t.name for t in asyncio.run(server.list_tools())}
-    assert names == {"server_info", "validate_inputs", "run_validation", "get_run_status", "get_report_summary"}
+    assert names == set(TOOLS)
 
 
 def test_file_size_limit_refuses(ws_dir, tmp_path):
@@ -158,3 +162,37 @@ def test_time_limit_stops_the_run(ws_dir, tmp_path):
     ok = do_run(Workspace(config), "demo-anomali", "demo-anomaly-v1", wait=True)
     assert ok["status"] == "completed"
     assert do_summary(Workspace(config), ok["run_id"])["decision"] == res["decision"]
+
+
+def test_explain_result_gives_fixed_plain_text_without_data(ws_dir):
+    """Aciklama araci rapordaki sade ozetle ayni metni verir; ham satir, yol ya da HTML tasimaz."""
+    from svk.report import NOT_CLAIMED, plain_summary
+    config, out, res = ws_dir
+    ids = {"dataset_id": "demo-anomali", "lock_id": "demo-anomaly-v1"}
+    _, r = _call_all(config, [("run_validation", ids), ("_wait", {})])
+    run_id = r[0]["run_id"]
+    _, (ex, bad) = _call_all(config, [("explain_result", {"run_id": run_id}), ("explain_result", {"run_id": "yok"})])
+    assert ex["status"] == "completed" and ex["decision"] == res["decision"]
+    assert ex["not_claimed"] == NOT_CLAIMED and ex["next_step"]
+    assert [x["question"] for x in ex["rows"]] == ["Veri kalitesi", "Yöntemin güvenilirliği", "Sonuç"]
+    assert {c["code"] for c in ex["gate_checks"]} >= {"PLACEBO_PRE", "PLACEBO_SYMBOL", "PLACEBO_DAY"}
+    assert bad["status"] == "refused" and bad["error_code"]
+    blob = json.dumps(ex, ensure_ascii=False)
+    assert str(out) not in blob and "<" not in blob and "S01" not in blob
+
+
+def test_check_sufficiency_runs_in_background_and_caches(ws_dir, monkeypatch):
+    import svk.mcp_server as m
+    from svk.mcp_server import do_sufficiency
+    monkeypatch.setattr(m, "SUFF_REPS", 4)
+    ws = Workspace(ws_dir[0])
+    first = do_sufficiency(ws, "demo-anomali", "demo-anomaly-v1")
+    assert first == {"status": "queued"}
+    assert do_sufficiency(ws, "demo-anomali", "demo-anomaly-v1")["status"] in {"running", "completed"}
+    done = do_sufficiency(ws, "demo-anomali", "demo-anomaly-v1", wait=True)
+    assert done["status"] == "completed" and done["n_symbols"] == 8 and done["data_days"] == 40
+    assert done["days_tried"] == [40, 80] and len(done["answers"]) == 4 and done["reps"] == 4
+    assert all(0 <= a["power_at_data_days"] <= 1 for a in done["answers"])
+    assert do_sufficiency(ws, "demo-anomali", "demo-anomaly-v1") == done        # saklanan sonuc
+    with pytest.raises(ToolRefusal):
+        do_sufficiency(ws, "kacak", "demo-anomaly-v1")

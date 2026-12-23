@@ -209,11 +209,25 @@ def _audit_html(a):
     return h
 
 
-def _plain_summary(res: dict) -> str:
-    """Teknik bilgi gerektirmeyen ust ozet: uc durum satiri ve raporun soylemedikleri."""
+NOT_CLAIMED = [
+    "Sinyalin para kazandırdığını ya da kazandırmadığını söylemez; işlem maliyeti hesaba katılmamıştır.",
+    "Neden-sonuç ilişkisi kurmaz; yalnızca sinyal ile sonraki fiyat davranışı arasındaki istatistiksel ilişkiye bakar.",
+    "Yalnızca planda yazılı iddiaları, yalnızca bu dönemde ve bu hisselerde sınar. Başka dönem için garanti vermez.",
+    "\"Doğrulanmadı\" sonucu sinyalin işe yaramadığını kanıtlamaz; veri azsa gerçek bir ilişki de görülmeyebilir.",
+]
+NEXT = {
+    "confirmed": "Sonucu bağımsız bir dönemde, yeni bir kilitle tekrarlayın. Tek bir dönem kalıcılığı göstermez.",
+    "confirmed_unreliable": "Kalan denetimi inceleyin. Alarm fiyat hareketinden türüyorsa, kuralına yakın bir rakiple yarış planı (versus) kilitleyin.",
+    "not_confirmed": "Veri yeterliliği hesabıyla (svk sufficiency) bu veri boyutunda hangi büyüklükte bir etkinin yakalanabildiğine bakın.",
+    "insufficient_data": "Plan değiştirilmeden, veri biriktikçe aynı kilitle yeniden çalıştırın.",
+    "partly_insufficient": "Plan değiştirilmeden, veri biriktikçe aynı kilitle yeniden çalıştırın.",
+}
+
+
+def plain_summary(res: dict) -> dict:
+    """Teknik bilgi gerektirmeyen ozet. Rapor ve MCP ayni metni buradan alir."""
     pq, flow = res["quality"]["prices"], res["flow"]
-    valid = max(flow["rows_valid"], 1)
-    share = flow["located"] / valid
+    share = flow["located"] / max(flow["rows_valid"], 1)
     badpx = (pq.get("invalid_ohlc", 0) + pq.get("duplicate_bars", 0)) / max(pq.get("rows_in", 1), 1)
     gaps = pq.get("calendar_days_without_prices", 0)
     q_ok = share >= 0.9 and badpx <= 0.01 and not gaps
@@ -223,22 +237,27 @@ def _plain_summary(res: dict) -> str:
     dec = res["decision"].replace("exploratory_", "")
     r_lab, r_cls = {"confirmed": ("Doğrulandı", "ok"), "confirmed_unreliable": ("Kanıt sayılmaz", "bad"),
                     "not_confirmed": ("Doğrulanmadı", "neutral")}.get(dec, ("Veri yetersiz", "wait"))
-    rows = [["Veri kalitesi", _Raw(f'<span class="pill {"ok" if q_ok else "wait"}">{"Uygun" if q_ok else "Dikkat"}</span>'), q_txt]]
+    rows = [{"question": "Veri kalitesi", "status": "Uygun" if q_ok else "Dikkat", "cls": "ok" if q_ok else "wait", "text": q_txt}]
     g = res.get("gate")
     if g:
         lab, cls, txt = GATE[g["status"]]
         failed = [c["label"] for c in g["checks"] if c["status"] == "fail"]
         if failed:
             txt += " Kalan: " + "; ".join(failed) + "."
-        rows.append(["Yöntemin güvenilirliği", _Raw(f'<span class="pill {cls}">{lab}</span>'), txt])
-    rows.append(["Sonuç", _Raw(f'<span class="pill {r_cls}">{r_lab}</span>'), PLAIN[dec]])
-    return ("<h2>Üç satırda durum</h2>" + _table(["Soru", "Durum", "Açıklama"], rows)
+        rows.append({"question": "Yöntemin güvenilirliği", "status": lab, "cls": cls, "text": txt})
+    rows.append({"question": "Sonuç", "status": r_lab, "cls": r_cls, "text": PLAIN[dec]})
+    return {"headline": HEADLINE[dec], "rows": rows, "not_claimed": list(NOT_CLAIMED), "next_step": NEXT[dec],
+            "exploratory": res["decision"].startswith("exploratory_")}
+
+
+def _plain_summary(res: dict) -> str:
+    ps = plain_summary(res)
+    return ("<h2>Üç satırda durum</h2>" + _table(
+        ["Soru", "Durum", "Açıklama"],
+        [[r["question"], _Raw(f'<span class="pill {r["cls"]}">{E(r["status"])}</span>'), r["text"]] for r in ps["rows"]])
+            + f'<p><b>Önerilen sonraki adım:</b> {E(ps["next_step"])}</p>'
             + '<div class="box neutral"><b>Bu rapor neyi söylemez</b><ul>'
-              "<li>Sinyalin para kazandırdığını ya da kazandırmadığını söylemez; işlem maliyeti hesaba katılmamıştır.</li>"
-              "<li>Neden-sonuç ilişkisi kurmaz; yalnızca sinyal ile sonraki fiyat davranışı arasındaki istatistiksel ilişkiye bakar.</li>"
-              "<li>Yalnızca planda yazılı iddiaları, yalnızca bu dönemde ve bu hisselerde sınar. Başka dönem için garanti vermez.</li>"
-              "<li>\"Doğrulanmadı\" sonucu sinyalin işe yaramadığını kanıtlamaz; veri azsa gerçek bir ilişki de görülmeyebilir.</li>"
-              "</ul></div>")
+            + "".join(f"<li>{E(t)}</li>" for t in ps["not_claimed"]) + "</ul></div>")
 
 
 def _gate_html(res: dict) -> str:
