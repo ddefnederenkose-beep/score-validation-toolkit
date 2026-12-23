@@ -101,6 +101,80 @@ def cluster_boot_t(values, days, *, n_resamples: int, block_days: int, rng, dire
     return out
 
 
+def cluster_attr_test(values, days, ctl_days=None, ctl_values=None, *, n_resamples: int, rng,
+                      direction: str) -> dict:
+    """Olay etkilerinin ortalamasi icin kontrol katkili gun kumesi testi (varsayilan yontem).
+
+    Etki = olay degeri - kontrol pencerelerinin ortalamasi. Yakin gunlerdeki olaylar ayni
+    kontrol pencerelerini paylasir; yalniz olay gunune gore kumelemek bu ortak gurultuyu gormez
+    ve standart hatayi kucuk tahmin eder. Burada her kontrol penceresinin sapmasi
+    (``ctl_values``, olay basina toplami sifir) pencerenin kendi gunune (``ctl_days``) yazilir;
+    gun toplamlari olay degerleri ile kontrol katkilarini birlikte tasir. Tahmin degismez,
+    yalniz standart hata duzelir.
+
+    p degeri iki hesabin buyugudur: (1) olay gunu sayisi - 1 serbestlik dereceli t dagilimi,
+    (2) sifir hipotezi dayatilmis, gun bazinda isaret cevirmeli (Rademacher) wild kume
+    bootstrap-t (Cameron, Gelbach ve Miller 2008). Guven araligi t dagilimindan gelir.
+    """
+    from scipy import stats as sps
+    values, days = np.asarray(values, float), np.asarray(days)
+    N = len(values)
+    De = int(len(np.unique(days)))
+    out = {"n": int(N), "n_days": De, "effect": None, "se": None, "t": None, "p": None, "ci": None}
+    if N == 0:
+        return out
+    if ctl_days is None or len(ctl_days) == 0:
+        keys, w = days, values
+    else:
+        keys = np.concatenate([days, np.asarray(ctl_days)])
+        w = np.concatenate([values, np.asarray(ctl_values, float)])
+    ud, inv = np.unique(keys, return_inverse=True)
+    D = len(ud)
+    s = np.bincount(inv, weights=w, minlength=D)
+    n = np.bincount(inv[:N], minlength=D).astype(float)
+    T = s.sum() / N
+    out["effect"] = float(T)
+    if De < 3:
+        return out
+    e = s - T * n
+    se = np.sqrt(D / (D - 1) * (e @ e)) / N
+    if not se > 0:
+        return out
+    t = T / se
+    df = De - 1
+    sign = rng.choice(np.array([-1.0, 1.0]), size=(n_resamples, D))
+    ss = sign * s[None, :]
+    Ts = ss.sum(axis=1) / N
+    r = ss - Ts[:, None] * n[None, :]
+    ses = np.sqrt(D / (D - 1) * (r * r).sum(axis=1)) / N
+    ok = ses > 0
+    ts = np.where(ok, Ts / np.where(ok, ses, 1.0), 0.0)
+    B = n_resamples
+    if direction == "positive":
+        p_t, p_w = sps.t.sf(t, df), (1 + (ts >= t).sum()) / (B + 1)
+    elif direction == "negative":
+        p_t, p_w = sps.t.cdf(t, df), (1 + (ts <= t).sum()) / (B + 1)
+    else:
+        p_t, p_w = 2 * sps.t.sf(abs(t), df), (1 + (np.abs(ts) >= abs(t)).sum()) / (B + 1)
+    q = float(sps.t.ppf(0.975, df))
+    out.update(se=float(se), t=float(t), p=float(max(p_t, p_w)), ci=[float(T - q * se), float(T + q * se)],
+               p_t=float(p_t), p_wild=float(p_w), n_cluster_days=int(D))
+    return out
+
+
+def event_test(eff, ok, inf: dict, rng, direction: str) -> dict:
+    """Plandaki ``inference.event_method`` ile olay etkilerini sinar.
+
+    ``eff``: ``event.event_effects`` ciktisi, ``ok``: analize giren olaylarin maskesi.
+    """
+    v, d = eff.loc[ok, "effect"], eff.loc[ok, "day"]
+    if inf["event_method"] == "bootstrap_t":
+        return cluster_boot_t(v, d, n_resamples=inf["n_resamples"], block_days=inf["block_days"],
+                              rng=rng, direction=direction)
+    return cluster_attr_test(v, d, eff.attrs.get("control_day"), eff.attrs.get("control_value"),
+                             n_resamples=inf["n_resamples"], rng=rng, direction=direction)
+
+
 def cluster_boot_diff(v1, d1, v2, d2, *, n_resamples: int, block_days: int, rng,
                       direction: str) -> dict:
     """Iki olay kumesinin ortalama etki farki (1 - 2) icin gun kumeli bootstrap-t.

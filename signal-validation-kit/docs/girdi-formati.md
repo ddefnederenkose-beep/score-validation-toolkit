@@ -93,7 +93,7 @@ Plan veriyi görmeden yazılır ve `svk lock` ile kilitlenir. Bilinmeyen alan ha
 | `universe`, `data_cutoff` | hayır | Uygun semboller ve veri kesim anı. |
 | `families` | evet | Aile başına `alpha` ve `adjust` (`holm` ya da `none`). |
 | `hypotheses` | evet | Aşağıya bakın. |
-| `inference` | hayır | Yeniden örnekleme sayısı, blok uzunluğu (gün), tohum, HAC gecikmesi. |
+| `inference` | hayır | Yeniden örnekleme sayısı, tohum, HAC gecikmesi, skor yöntemi (`score_method`) ve olay yöntemi (`event_method`: varsayılan `control_attribution`, eski yöntem `bootstrap_t`; aşağıya bakın). |
 | `control` | hayır | Kontrol pencerelerinin eşleştirme kuralı, geriye bakış, asgari sayı. |
 | `score` | hayır | Kesitte asgari hisse sayısı ve dilim sayısı. |
 | `simulation` | hayır | Yöntem denetiminin tekrar sayıları ve tohumları. |
@@ -124,6 +124,21 @@ fiyat aralığı önceki `control.trigger_lookback_bars` barın ortalamasının 
 eşik aynı sayıda alarm üretecek şekilde veriden seçilir. Alarm fiyat hareketinden türüyorsa bu
 alan kullanılmalı ve geriye bakış, alarmın gerçek kuralına en yakın değere ayarlanmalıdır.
 
+Olay etkilerinin çıkarımı (`inference.event_method`):
+
+- `control_attribution` (varsayılan): etki, olay değeri eksi kontrol pencerelerinin ortalamasıdır.
+  Yakın günlerdeki olaylar aynı kontrol günlerini paylaşır; yalnız olay gününe göre kümelemek bu
+  ortak gürültüyü görmez. Bu yöntemde her kontrol penceresinin sapması kendi gününe yazılır
+  (olay başına toplamı sıfırdır, tahmin değişmez), standart hata gün toplamlarından hesaplanır.
+  p değeri iki hesabın büyüğüdür: olay günü sayısı eksi bir serbestlik dereceli t dağılımı ve
+  sıfır hipotezi dayatılmış, gün bazında işaret çevirmeli wild küme bootstrap-t (Cameron, Gelbach
+  ve Miller 2008). Sonuçta ikisi de ayrı alan olarak yazılır (`p_t`, `p_wild`).
+- `bootstrap_t`: 23 Aralık öncesinin gün kümeli bootstrap-t yöntemi. Karşılaştırma için durur;
+  ölçümlerde etkisiz dünyada yüzde 5'in üstünde reddettiği için önerilmez.
+
+Plasebo testleri aynı yöntemi kullanır. Yarış farkı (`versus`) ve alarm teşhisi gün kümeli
+bootstrap-t ile kalır: ikisi de ölçümlerde zaten kriterin çok altındadır.
+
 İsteğe bağlı plan alanı `gate` (karar kapısı, varsayılan açık):
 `{"enabled": true, "placebo_alpha": 0.05, "placebo_min_events": 20, "min_audit_reps": 200}`.
 İstatistiksel eşiği geçen bir sonuç üç karardan birini alır:
@@ -143,7 +158,10 @@ Gereken denetimler:
 - Gün içi olay verisinde üç plasebo testi (iki yönlü, Holm düzeltmeli): sinyalden önceki pencere,
   aynı anda başka hisse, aynı hisse ve saatte bir önceki gün. Biri reddederse denetim kalır.
 - Gün içi olay verisinde alarm teşhisi: "fiyat hareketinden türüyor" (AUC anlamlı biçimde 0,60
-  üstünde) derse kalır. Yarış planlarında teşhis yalnızca bilgi olarak raporlanır.
+  üstünde) derse kalır. Yalnızca açık "bağ görülmedi" sonucu geçer. Teşhis belirsiz kaldıysa
+  (`inconclusive`) ya da yapılamadıysa (`not_run`; örneğin günlük barlı olay planı, çok az alarm)
+  denetim eksik sayılır ve karar en fazla `confirmed_conditional` olur. Yarış planlarında teşhis
+  yalnızca bilgi olarak raporlanır.
 
 Yanlış doğrulama sayımlarında iki soru ayrı yanıtlanır:
 

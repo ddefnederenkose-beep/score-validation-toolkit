@@ -14,7 +14,7 @@ from .event import alarm_origin, Grid, drop_overlaps, event_effects, placebo_fra
 from .io import load_prices, load_signals, locate
 from .lock import LockError, load_lock, plan_hash, sha256_file
 from .score import cross_sections, staleness, symbol_permutation_p
-from .stats import cluster_boot_diff, cluster_boot_t, holm, newey_west, rng_for, side_p
+from .stats import cluster_boot_diff, event_test, holm, newey_west, rng_for, side_p
 
 
 
@@ -37,9 +37,8 @@ def _event_placebos(grid, ev, h, plan) -> list[dict]:
     for name, f in placebo_frames(grid, ev, k).items():
         eff = event_effects(grid, f, h["target"], k, plan) if len(f) else None
         ok = (eff["reason"] == "") if eff is not None else None
-        r = cluster_boot_t(eff.loc[ok, "effect"], eff.loc[ok, "day"], n_resamples=inf["n_resamples"],
-                           block_days=inf["block_days"], rng=rng_for(inf["seed"], f"placebo|{h['id']}|{name}"),
-                           direction="two_sided") if eff is not None else {"n": 0, "p": None, "effect": None}
+        r = event_test(eff, ok, inf, rng_for(inf["seed"], f"placebo|{h['id']}|{name}"),
+                       "two_sided") if eff is not None else {"n": 0, "p": None, "effect": None}
         rows.append({"hypothesis": h["id"], "kind": name, "horizon": k, "n": r["n"],
                      "effect": r["effect"], "p": r["p"],
                      "tested": r["p"] is not None and r["n"] >= g["placebo_min_events"]})
@@ -145,19 +144,27 @@ def evaluate_gate(plan: dict, res: dict, audit: dict | None) -> dict:
                        "label": f'{PLACEBO_LABEL[r["kind"]]} ({r["hypothesis"]})', "status": r["status"],
                        "detail": "Yeterli sahte olay yok." if r["status"] == "not_run" else
                        f'{r["n"]} sahte olay, düzeltilmiş p = {r["p_adj"]:.3f}'})
+    # alarm teshisi: gerekli oldugu planlarda (rakipsiz, kontrollu hedef) yalnizca acik bir
+    # "bag gorulmedi" sonucu gecer. Belirsiz ya da yapilamamis teshis kosulsuz dogrulamaya yetmez.
     for o in res.get("origin", []):
-        if o["verdict"] == "not_run" or not o["gated"]:
+        if not o["gated"]:
+            continue
+        label = f'Alarmın kaynağı ({o["event_type"]})'
+        if o["verdict"] == "not_run":
+            checks.append({"code": "ALARM_ORIGIN", "label": label, "status": "not_run",
+                           "detail": "Teşhis yapılamadı (günlük veri ya da 20'den az olay). Alarmın fiyat "
+                                     "hareketinden türeyip türemediği bilinmiyor."})
             continue
         b = next(x for x in o["lags"] if x["lag"] == o["best_lag"])
         txt = {"price_derived": "Alarm, fiyat hareketinin kendisinden büyük ölçüde tahmin edilebiliyor; kontrol "
                                 "pencereleriyle ölçülen etki alarma atfedilemez. Yarış planı (versus) gerekir.",
                "not_detected": "Alarm ile o andaki fiyat hareketi arasında belirgin bir bağ görülmedi.",
-               "unclear": "Zayıf bir bağ var; kesin değil."}[o["verdict"]]
-        checks.append({"code": "ALARM_ORIGIN", "label": f'Alarmın kaynağı ({o["event_type"]})',
-                       "status": "fail" if o["verdict"] == "price_derived" else "pass",
+               "unclear": "Zayıf bir bağ var; alarmın fiyat hareketinden türemediği söylenemiyor."}[o["verdict"]]
+        checks.append({"code": "ALARM_ORIGIN", "label": label,
+                       "status": {"price_derived": "fail", "not_detected": "pass", "unclear": "inconclusive"}[o["verdict"]],
                        "detail": f'AUC = {b["auc"]:.2f}. {txt}'})
     st = {c["status"] for c in checks}
-    status = "fail" if "fail" in st else ("partial" if st & {"not_run", "criterion_not_met"} or not checks else "pass")
+    status = "fail" if "fail" in st else ("partial" if st & {"not_run", "criterion_not_met", "inconclusive"} or not checks else "pass")
     return {"status": status, "checks": checks}
 
 
@@ -221,10 +228,7 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placeb
                                    "effect_rival": float(reff.loc[rok, "effect"].mean()) if rok.any() else None,
                                    "shared": shared, "distinct": distinct, "same_rule": bool(same_rule)}}))
                     continue
-                res = cluster_boot_t(eff.loc[ok, "effect"], eff.loc[ok, "day"],
-                                     n_resamples=inf["n_resamples"], block_days=inf["block_days"],
-                                     rng=rng_for(inf["seed"], f"{h['id']}|{k}"),
-                                     direction=h["direction"])
+                res = event_test(eff, ok, inf, rng_for(inf["seed"], f"{h['id']}|{k}"), h["direction"])
                 excl = dict(Counter(eff.loc[~ok, "reason"]))
                 members.append(_member(h, k, res, {"unit": "getiri" if "car" in h["target"] else "bar oynakligi",
                                                    "excluded": excl, "n_in": len(eff),

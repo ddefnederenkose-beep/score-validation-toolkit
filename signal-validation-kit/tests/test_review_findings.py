@@ -238,3 +238,55 @@ def test_mcp_rejects_a_mismatched_audit_instead_of_running(tmp_path, capsys):
     ws = Workspace(tmp_path / "local.json")
     r = do_run(ws, "skor", "skor-kilidi", wait=True)
     assert r["status"] == "error" and do_status(ws, r["run_id"])["error_code"] == "AUDIT_PLAN_MISMATCH"
+
+
+# ---------------------------------------------------------------- bulgu 4 (alarm kaynagi)
+
+def _gate_with_origin(verdict, gated=True):
+    vp = validate_plan(DEMO_PLANS["anomaly"])
+    audit = {"null_worlds": {"w": {"reps": 1000, "families": {"A": {"false_rejects": 40}}}}}
+    placebo = [{"kind": k, "hypothesis": "H1", "status": "pass", "n": 50, "p_adj": 0.5} for k in ("pre", "symbol", "day")]
+    origin = {"event_type": "anomaly", "gated": gated, "verdict": verdict, "best_lag": 0,
+              "lags": [{"lag": 0, "auc": 0.58}]}
+    return evaluate_gate(vp, {"placebo": placebo, "origin": [origin]}, audit)
+
+
+def test_finding4_unclear_or_missing_alarm_origin_cannot_give_unconditional_confirmation():
+    """Diger butun denetimler gecse bile, alarm teshisinin gerekli oldugu planda yalnizca acik bir
+    'bag gorulmedi' sonucu kosulsuz dogrulamaya izin verir."""
+    assert _gate_with_origin("not_detected")["status"] == "pass"
+    for verdict, status in (("unclear", "inconclusive"), ("not_run", "not_run")):
+        g = _gate_with_origin(verdict)
+        assert g["status"] == "partial"
+        assert [c["status"] for c in g["checks"] if c["code"] == "ALARM_ORIGIN"] == [status]
+    assert _gate_with_origin("price_derived")["status"] == "fail"
+    # teshisin gerekli olmadigi planda (yaris) kapiya girmez
+    for verdict in ("unclear", "not_run", "price_derived"):
+        g = _gate_with_origin(verdict, gated=False)
+        assert g["status"] == "pass" and not any(c["code"] == "ALARM_ORIGIN" for c in g["checks"])
+
+
+def test_finding4_plan_where_diagnosis_cannot_run_is_conditional_end_to_end(tmp_path, capsys):
+    """20 olaydan azinda teshis yapilamaz (not_run). Sentetik denetim gecse de karar kosullu
+    kalir; rapor nedenini yazar."""
+    from svk.synth import make_world, write_csv
+    plan = copy.deepcopy(DEMO_PLANS["anomaly"])
+    plan.update(plan_id="az-olay-v1")
+    plan["hypotheses"][0].update(min_events=10, min_days=5)
+    vp = validate_plan(plan)
+    out = tmp_path / "az"
+    out.mkdir()
+    (out / "plan.json").write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+    # az olayli dunya: teshis icin 20 olay gerekir, burada daha azi kalir; etki buyuk
+    panel, sig, _ = make_world(vp, {"n_days": 34, "n_symbols": 2, "event_rate": 0.25, "vol_effect": 3.0}, 3)
+    write_csv(panel, sig, vp, out, "event")
+    assert main(["lock", "--plan", str(out / "plan.json"), "--out", str(out / "locks")]) == 0
+    lock = out / "locks" / "az-olay-v1.lock"
+    capsys.readouterr()
+    code, io, res = _run(out, lock, "events.csv", capsys, "--audit", str(_write_audit(out / "a.json", lock, 40)))
+    assert code == 0 and res["origin"][0]["verdict"] == "not_run"
+    origin = [c for c in res["gate"]["checks"] if c["code"] == "ALARM_ORIGIN"]
+    assert origin and origin[0]["status"] == "not_run" and res["gate"]["status"] != "pass"
+    assert res["decision"] != "confirmed"
+    if res["decision"].startswith("confirmed"):
+        assert "Alarmın kaynağı" in (out / "r.html").read_text(encoding="utf-8")

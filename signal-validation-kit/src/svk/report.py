@@ -50,7 +50,7 @@ PLAIN = {
 }
 GATE = {"pass": ("Geçti", "ok", "Bilinen hata türleri bu veride görülmedi. Bu, yöntemin her koşulda doğru olduğunu kanıtlamaz."),
         "fail": ("Kaldı", "bad", "En az bir denetim, yöntemin bu veride etki olmayan yerde etki bulduğunu gösterdi."),
-        "partial": ("Eksik", "wait", "Kalan denetim yok, ama bir kısmı yapılmadı ya da kabul kriterini karşılamadı. Koşulsuz doğrulama verilmez.")}
+        "partial": ("Eksik", "wait", "Kalan denetim yok, ama bir kısmı yapılmadı, belirsiz kaldı ya da kabul kriterini karşılamadı. Koşulsuz doğrulama verilmez.")}
 GLOSSARY = [
     ("Hipotez", "Veriye bakmadan önce yazılıp kilitlenen iddia. Sonradan değiştirilemez."),
     ("Ufuk", "Sinyalden sonra bakılan süre, bar sayısı olarak."),
@@ -257,6 +257,9 @@ def plain_summary(res: dict) -> dict:
         missing = [c["label"] for c in g["checks"] if c["status"] == "not_run"]
         if missing:
             txt += " Yapılmayan: " + "; ".join(missing) + "."
+        vague = [c["label"] for c in g["checks"] if c["status"] == "inconclusive"]
+        if vague:
+            txt += " Belirsiz kalan: " + "; ".join(vague) + "."
         unmet = [c["label"] for c in g["checks"] if c["status"] == "criterion_not_met"]
         if unmet:
             txt += " Kabul kriterini karşılamayan: " + "; ".join(unmet) + "."
@@ -423,12 +426,23 @@ def _origin_html(res: dict) -> str:
     return h
 
 
+def _inference_line(plan) -> str:
+    inf = plan["inference"]
+    tail = f'{inf["n_resamples"]} yeniden örnekleme, tohum {inf["seed"]}'
+    if plan["signal_kind"] != "event":
+        return f'{inf["score_method"]}, {tail}'
+    if inf["event_method"] == "bootstrap_t":
+        return f'gün kümeli bootstrap-t (eski yöntem), blok {inf["block_days"]} gün, {tail}'
+    return ("kontrol katkılı gün kümesi testi: kontrol pencerelerinin gürültüsü kendi günlerine yazılır; "
+            f"p değeri t dağılımı ile işaret çevirmeli wild bootstrap sonucunun büyüğüdür, {tail}")
+
+
 def _gate_html(res: dict) -> str:
     g = res.get("gate")
     if not g:
         return ""
     pill = {"pass": ("Geçti", "ok"), "fail": ("Kaldı", "bad"), "not_run": ("Yapılmadı", "wait"),
-            "criterion_not_met": ("Kriter karşılanmadı", "wait")}
+            "criterion_not_met": ("Kriter karşılanmadı", "wait"), "inconclusive": ("Belirsiz", "wait")}
     h = ("<h3>Karara bağlanan denetimler</h3><p>Koşulsuz doğrulama yalnızca aşağıdakilerin hepsi yapılıp geçtiğinde "
          "verilir. Biri kalırsa sonuç kanıt sayılmaz; biri yapılmadıysa ya da kabul kriterini karşılamadıysa sonuç "
          "koşullu kalır. Kural planda kilitlidir.</p>"
@@ -524,7 +538,7 @@ def render(res: dict) -> str:
         ["Bar süresi", bar], ["Seans", f'{plan["session"]["open"]}–{plan["session"]["close"]} ({plan["timezone"]})'],
         ["Giriş kuralı", f'{plan["entry"]["rule"]}, gecikme {plan["entry"]["delay_seconds"]} sn'],
         ["Referans endeks", plan.get("benchmark_symbol", "–")],
-        ["Çıkarım", f'{plan["inference"]["method"]}, {plan["inference"]["n_resamples"]} yeniden örnekleme, blok {plan["inference"]["block_days"]} gün, tohum {plan["inference"]["seed"]}'],
+        ["Çıkarım", _inference_line(plan)],
         ["Kontrol eşleştirmesi", f'{plan["control"]["match"]}, geriye {plan["control"]["lookback_days"]} gün, en az {plan["control"]["min_controls"]} pencere'],
     ]))
     p.append(_table(["Kimlik", "Hedef", "Ufuklar (bar)", "Ana ufuk", "Yön", "Aile", "Asgari gün / olay"],

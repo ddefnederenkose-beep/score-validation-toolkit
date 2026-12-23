@@ -35,7 +35,8 @@ DEFAULTS = {
     "entry": {"rule": "next_full_bar", "delay_seconds": 0},
     "inference": {"method": "day_cluster_bootstrap_t", "n_resamples": 999, "block_days": 1,
                   "seed": 1, "hac_lag": "horizon_minus_1", "hac_small_sample": True,
-                  "score_method": "symbol_permutation"},
+                  "score_method": "symbol_permutation",
+                  "event_method": "control_attribution"},
     "control": {"match": "time_of_day", "lookback_days": 20, "min_controls": 5, "n_nearest": 5,
                 "slot_window": 12, "caliper": 0.25, "trigger_lookback_bars": 6,
                 "rival_min_distinct": 20},
@@ -87,6 +88,8 @@ def validate_plan(plan: dict) -> dict:
         p[k] = merged
     if p["inference"]["score_method"] not in {"symbol_permutation", "newey_west"}:
         raise PlanError("inference.score_method: symbol_permutation ya da newey_west olmali")
+    if p["inference"]["event_method"] not in {"control_attribution", "bootstrap_t"}:
+        raise PlanError("inference.event_method: control_attribution ya da bootstrap_t olmali")
     if p["entry"]["rule"] not in ENTRY_RULES:
         raise PlanError(f"entry.rule su degerlerden biri olmali: {sorted(ENTRY_RULES)}")
     if p["entry"]["rule"] == "same_close" and bm != 1440:

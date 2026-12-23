@@ -117,13 +117,68 @@ Bu bölüm hipotez testi değildir. İşaretlenen gün bir bulgu değil, bakıla
 | Yüzde 5,1, yüzde 5 kriterine rağmen "geçti" | 102/2.000 kapıda `pass` | Kabul kriteri (oran ≤ kriter) ve istatistiksel durum (aralık) ayrı alan, ayrı sütun; kriter karşılanmadıysa karar koşullu, aralığın tamamı üstteyse güvenilmez | `::test_finding3_*` (2 test) |
 | HTML, komut satırı, MCP tutarlılığı | Sınanmıyordu | Dört durumda (koşulsuz, koşullu, güvenilmez, doğrulanmadı) aynı karar; HTML'de makinece okunur `svk-decision` etiketi | `::test_html_cli_and_mcp_report_the_same_decision` |
 
-Sonuç ve açık madde: anomali örneğinin planında rastgele alarm dünyasının yanlış doğrulama oranı
-nihai denetimde 102/2.000 = yüzde 5,1 (aralık yüzde 4,2 ile 6,2) ölçüldü. İstatistiksel olarak
-yüzde 5'ten ayırt edilemiyor, ama kabul kriterini karşılamıyor. Bu yüzden olay (alarm) planlarında
-eşiği geçen sonuç şu an en fazla `confirmed_conditional` olabiliyor. Koşulsuz doğrulama için ya
-çıkarım biraz daha tutucu hale getirilmeli ya da kabul kriteri belirsizliği hesaba katacak
-biçimde yeniden tanımlanmalı; ikisi de yöntem kararıdır ve henüz verilmedi. Skor planlarında
-oranlar kriterin altında (3/200 ve 8/200).
+Bu incelemenin açık bıraktığı madde (anomali planında yanlış doğrulama 102/2.000 = yüzde 5,1,
+kriter yüzde 5) aşağıdaki bölümde kapatıldı. Kabul kriteri değiştirilmedi.
+
+## 23 Aralık: daha tutucu olay çıkarımı ve alarm teşhisi kuralı
+
+**Neden.** Etkisiz dünyada etki tahmini yansızdı, ama t istatistiğinin standart sapması 1 yerine
+1,05 ile 1,07 arasındaydı. Sebep: etki, olay değeri eksi kontrol pencerelerinin ortalamasıdır ve
+yakın günlerdeki olaylar aynı kontrol günlerini paylaşır. Yalnız olay gününe göre kümelemek bu
+ortak gürültüyü görmez. Eski bootstrap-t ayrıca kalın kuyruklu veride adayların en gevşeğiydi.
+
+**Denenen ve alınmayanlar** (40 gün, 5.000 tekrar, aile düzeyinde oran): blok bootstrap 3 gün
+yüzde 7,1, 5 gün yüzde 9,6; HAC yüzde 9,5 ve 13,7 (kötüleştirdi). Düz küme t, wild bootstrap,
+işaret çevirme ve jackknife aile düzeyinde yüzde 4,6 ile 4,8 verdi ama tek testte yüzde 5,6 ile
+5,8'de kaldı. İki yönlü kümeleme ile bootstrap'in büyüğü gereğinden tutucuydu (yüzde 3,0 ile 3,8
+tek test).
+
+**Alınan yöntem** (`inference.event_method: control_attribution`, varsayılan): her kontrol
+penceresinin sapması kendi gününe yazılır, standart hata bu gün toplamlarından hesaplanır; p
+değeri t dağılımı ile işaret çevirmeli wild küme bootstrap-t sonucunun büyüğüdür. Tahmin
+değişmez. Eski yöntem `bootstrap_t` olarak seçilebilir. Yöntem sürümü `2026-12-23.3` oldu; eski
+sürümle üretilmiş denetim dosyaları reddedilir.
+
+**Ölçüm.** 16 etkisiz senaryo: kitin üreticisinin 10 varyantı ve ayrı yazılmış ikinci bir
+üreticinin (GARCH, kalın kuyruk, U biçimli mevsimsellik, açılış boşlukları; rastgele, kümelenmiş
+ve açılışta yoğunlaşan alarmlar) 6 varyantı. Senaryo başına 2.500 ile 7.500 tekrar. Güç için 9
+senaryoda iki etki büyüklüğü, 1.000'er tekrar.
+
+| Ölçü | Eski yöntem | Yeni yöntem |
+|---|---|---|
+| Yanlış pozitif, aile düzeyi (3 ufuk, Holm), 16 senaryo | yüzde 3,0 ile 7,1 | yüzde 1,3 ile 3,8 |
+| Yanlış pozitif, ana ufukta tek test, 16 senaryo | yüzde 5,0 ile 7,8 | yüzde 3,3 ile 4,9 |
+| Kriteri (yüzde 5) aşan senaryo sayısı, aile / tek test | 12 / 16 | 0 / 0 |
+| Güç, yüzde 10 etki, 40 gün (kitin üreticisi) | yüzde 51,8 | yüzde 44,8 |
+| Güç, yüzde 10 etki, 60 gün | yüzde 71,8 | yüzde 65,6 |
+| Güç, yüzde 10 etki, 120 gün | yüzde 95,1 | yüzde 94,0 |
+| Güç, yüzde 20 etki, 40 gün | yüzde 95,4 | yüzde 94,6 |
+| Güç, yüzde 20 etki, bağımsız üretici 40 gün | yüzde 58,0 | yüzde 46,7 |
+| Güç, yüzde 20 etki, bağımsız üretici 80 gün | yüzde 87,3 | yüzde 82,9 |
+| Güç, yüzde 20 etki, oynaklığı çok değişken dünya | yüzde 53,6 | yüzde 38,7 |
+
+Güç kaybı aile düzeyinde 0 ile 15 puan, tek testte 0 ile 7 puan. En büyük kayıplar eski
+yöntemin en çok fazladan reddettiği dünyalardadır (oynaklığı çok değişken dünyada eski yanlış
+pozitif yüzde 7,1 idi); kaybın bir kısmı gerçek güç değil, o fazlalıktır. Etki büyüdükçe ve gün
+sayısı arttıkça fark kapanır. `svk sufficiency` yeni yöntemi kullandığı için gereken gün sayısı
+tahminleri buna göre biraz artar.
+
+| Koşul | Sonuç | Kanıt |
+|---|---|---|
+| Anomali planının nihai denetimi (2.000 tekrar) | 61/2.000 = yüzde 3,0 (aralık yüzde 2,3 ile 3,9); önce 102/2.000. **Kriter karşılandı** | `docs/kanit/sim-cikarim-yontemi.json` |
+| Anomali örneği artık koşulsuz doğrulanabiliyor | Nihai denetimle `confirmed`; denetimsiz `confirmed_conditional` | `examples/ornek-rapor-anomali-sentetik.html` |
+| Karar kapısı yeni yöntemle (1.000'er tekrar, 40 gün) | Tetiklenen etkisiz alarm kapıyı 0/1.000 geçti; sağlam alarm 957/1.000 doğrulandı (önce 958); etkisiz rastgele alarm 12/1.000 doğrulandı (önce 23) | aynı dosya |
+| Kitten bağımsız üçüncü dünya (testin içinde, ortak gün şoklu) | 600 etkisiz denemede oran yüzde 5'in üstünde değil; etkili dünyada güç eski yöntemden düşük değil | `tests/test_event_inference.py` (6 test) |
+| Alarm teşhisi belirsiz ya da yapılamamışken koşulsuz doğrulama | Önce kapı `pass` veriyordu (yeniden üretildi). Şimdi yalnız açık "bağ görülmedi" geçer; belirsiz (`inconclusive`) ya da yapılamamış (`not_run`) teşhiste karar en fazla `confirmed_conditional` | `tests/test_review_findings.py::test_finding4_*` (2 test) |
+
+Sınırlar: (1) Ölçümler sentetik dünyalardadır; gerçek veride kümelenme farklıysa oranlar
+değişebilir, bu yüzden her plan için `svk audit` yine gerekir. (2) Yeni testte üçüncü bağımsız
+dünyada eski yöntem gevşek değil, tutucu çıktı (yüzde 2,7 ile 3,7); yeni yöntem orada yüzde 3,5
+ile 5,0 arasında kaldı ve daha güçlüydü. Yani düzeltme tek yönlü bir sıkılaştırma değil, standart
+hatanın doğru hesabıdır. (3) Yarış farkı ve alarm teşhisi eski bootstrap ile kalır (ölçülen
+oranlar 0/1.000 ve 0/2.400). (4) Günlük barlı olay planlarında alarm teşhisi çalışmadığı için
+karar en fazla koşulludur. (5) 01a satırındaki güç sayıları eski yöntemle ölçülmüştür; güncel
+değerler bu bölümdeki tablodadır.
 
 ## Henüz yapılmayanlar
 

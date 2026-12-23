@@ -288,6 +288,7 @@ def event_effects(grid: Grid, ev: pd.DataFrame, target: str, k: int, plan: dict)
     """
     p, ctl = grid.p, plan["control"]
     rows_out = []
+    ctl_day, ctl_val = [], []          # kontrol pencerelerinin kendi gunlerine yazilan katkilari
     L, need, nn = ctl["lookback_days"], ctl["min_controls"], ctl["n_nearest"]
     for s, row, ca, ce, day, direction, reason in zip(ev["s"], ev["row"], ev["ca"], ev["ce"],
                                                      ev["day"], ev["direction"], ev["reason"]):
@@ -383,12 +384,19 @@ def event_effects(grid: Grid, ev: pd.DataFrame, target: str, k: int, plan: dict)
                         n_ctl = int(ok.sum())
                     if n_ctl < need:
                         reason = "NO_CONTROL"
-                    elif target == "parkinson_delta_vs_control":
-                        eff = (post[0] - pre[0]) - cval[ok].mean()
                     else:
-                        eff = abs(own_car) - cval[ok].mean()
+                        cm = cval[ok].mean()
+                        eff = ((post[0] - pre[0]) if target == "parkinson_delta_vs_control" else abs(own_car)) - cm
+                        # etki = olay degeri - kontrol ortalamasi. Kontrol ortalamasinin gurultusu,
+                        # kontrol pencerelerinin ait oldugu gunlerden gelir ve ayni pencereyi
+                        # kullanan butun olaylara ortaktir. Her pencerenin sapmasi kendi gunune
+                        # yazilir (toplamlari sifirdir, etkiyi degistirmez).
+                        ctl_day.append((c_ce if p.daily else c_rows)[ok])
+                        ctl_val.append(-(cval[ok] - cm) / n_ctl)
         rows_out.append((eff, reason, n_ctl, day))
     out = pd.DataFrame(rows_out, columns=["effect", "reason", "n_controls", "day"], index=ev.index)
+    out.attrs["control_day"] = np.concatenate(ctl_day) if ctl_day else np.zeros(0, int)
+    out.attrs["control_value"] = np.concatenate(ctl_val) if ctl_val else np.zeros(0)
     return out
 
 
