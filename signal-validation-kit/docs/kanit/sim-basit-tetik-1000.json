@@ -1,0 +1,79 @@
+{
+ "trig_null": {
+  "world": {
+   "n_days": 80,
+   "n_symbols": 12,
+   "alarm": "triggered",
+   "trigger_mult": 3.5
+  },
+  "reps": 1000,
+  "seed": 202,
+  "tested_reps": 1000,
+  "families": {
+   "A": {
+    "false_rejects": 312,
+    "rate": 0.312,
+    "ci": [
+     0.28337317638728937,
+     0.34173837614456914
+    ],
+    "alpha": 0.05,
+    "verdict": "fail"
+   }
+  },
+  "primary_rate": 0.225
+ },
+ "random_null": {
+  "world": {},
+  "reps": 1000,
+  "seed": 202,
+  "tested_reps": 1000,
+  "families": {
+   "A": {
+    "false_rejects": 58,
+    "rate": 0.058,
+    "ci": [
+     0.044332860252820724,
+     0.07433649538235163
+    ],
+    "alpha": 0.05,
+    "verdict": "fail"
+   }
+  },
+  "primary_rate": 0.027
+ },
+ "trig_power": {
+  "param": "vol_effect",
+  "reps": 200,
+  "seed": 203,
+  "rows": [
+   {
+    "n_days": 80,
+    "effect": 0.1,
+    "power": 0.76,
+    "ci": [
+     0.6946937143528606,
+     0.8174280961075283
+    ]
+   },
+   {
+    "n_days": 80,
+    "effect": 0.2,
+    "power": 0.98,
+    "ci": [
+     0.9495863909101037,
+     0.9945244341204436
+    ]
+   },
+   {
+    "n_days": 80,
+    "effect": 0.3,
+    "power": 1.0,
+    "ci": [
+     0.9817246596448638,
+     1.0
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,139 @@
+{
+ "lock_format": 2,
+ "plan_id": "demo-anomaly-v1",
+ "plan_sha256": "702b74ce9875820500e4868f35db0aab8d20e3c45da9d84f2db1c3151410605a",
+ "source_sha256": "0d768f60e746ac9e8d9c74591e13eb4e04512e61c4644b0379b6bc2ea966f5ee",
+ "locked_at_utc": "2026-12-23T18:02:28Z",
+ "svk_version": "0.1.0a1",
+ "method_version": "2026-12-23.4",
+ "effective_sha256": "1ac9ff0ad80afee7b93bdd60ce2166292aa8a3ba214f9899223db1e9aa3b333c",
+ "approver": "ornek",
+ "plan": {
+  "schema_version": "0.1-taslak",
+  "plan_id": "demo-anomaly-v1",
+  "owner": "ornek-analist",
+  "timezone": "Europe/Istanbul",
+  "signal_kind": "event",
+  "bar_minutes": 5,
+  "session": {
+   "open": "10:00",
+   "close": "18:00"
+  },
+  "benchmark_symbol": "INDEX",
+  "signal_name": "Sentetik anomali alarmı",
+  "signal_description": "Kurgusal bir alarm. Rastgele bir anda, tek bir hisse için çalar. Her kayıtta bir yön alanı vardır ama bu örnekteki hipotez yönü kullanmaz. Her alarmdan sonraki altı barda (30 dakika) hisseye özgü oynaklık bilerek yüzde 30 artırılmıştır. Gerçek bir sistemin çıktısı değildir.",
+  "families": {
+   "A": {
+    "alpha": 0.05,
+    "adjust": "holm"
+   }
+  },
+  "hypotheses": [
+   {
+    "id": "H1",
+    "event_type": "anomaly",
+    "target": "parkinson_delta_vs_control",
+    "horizons": [
+     3,
+     6,
+     12
+    ],
+    "primary": 6,
+    "direction": "positive",
+    "family": "A",
+    "min_days": 20,
+    "min_events": 30,
+    "text": "Alarmdan sonraki 30 dakikada oynaklık, aynı hissenin alarm olmayan geçmiş günlerdeki aynı saatine göre artar."
+   }
+  ],
+  "notes": "Ornek taslak. Kurum onayi degildir."
+ },
+ "effective_plan": {
+  "schema_version": "0.1-taslak",
+  "plan_id": "demo-anomaly-v1",
+  "owner": "ornek-analist",
+  "timezone": "Europe/Istanbul",
+  "signal_kind": "event",
+  "bar_minutes": 5,
+  "session": {
+   "open": "10:00",
+   "close": "18:00"
+  },
+  "benchmark_symbol": "INDEX",
+  "signal_name": "Sentetik anomali alarmı",
+  "signal_description": "Kurgusal bir alarm. Rastgele bir anda, tek bir hisse için çalar. Her kayıtta bir yön alanı vardır ama bu örnekteki hipotez yönü kullanmaz. Her alarmdan sonraki altı barda (30 dakika) hisseye özgü oynaklık bilerek yüzde 30 artırılmıştır. Gerçek bir sistemin çıktısı değildir.",
+  "families": {
+   "A": {
+    "alpha": 0.05,
+    "adjust": "holm"
+   }
+  },
+  "hypotheses": [
+   {
+    "id": "H1",
+    "event_type": "anomaly",
+    "target": "parkinson_delta_vs_control",
+    "horizons": [
+     3,
+     6,
+     12
+    ],
+    "primary": 6,
+    "direction": "positive",
+    "family": "A",
+    "min_days": 20,
+    "min_events": 30,
+    "text": "Alarmdan sonraki 30 dakikada oynaklık, aynı hissenin alarm olmayan geçmiş günlerdeki aynı saatine göre artar."
+   }
+  ],
+  "notes": "Ornek taslak. Kurum onayi degildir.",
+  "entry": {
+   "rule": "next_full_bar",
+   "delay_seconds": 0
+  },
+  "inference": {
+   "method": "day_cluster_bootstrap_t",
+   "n_resamples": 999,
+   "block_days": 1,
+   "seed": 1,
+   "hac_lag": "horizon_minus_1",
+   "hac_small_sample": true,
+   "score_method": "symbol_permutation",
+   "event_method": "control_attribution"
+  },
+  "control": {
+   "match": "time_of_day",
+   "lookback_days": 20,
+   "min_controls": 5,
+   "n_nearest": 5,
+   "slot_window": 12,
+   "caliper": 0.25,
+   "trigger_lookback_bars": 6,
+   "rival_min_distinct": 20
+  },
+  "overlap": {
+   "rule": "first"
+  },
+  "gate": {
+   "enabled": true,
+   "placebo_alpha": 0.05,
+   "placebo_min_events": 20,
+   "min_audit_reps": 200
+  },
+  "abnormal_return": {
+   "model": "market_adjusted",
+   "estimation_days": 20,
+   "estimation_min_days": 10
+  },
+  "score": {
+   "min_names": 5,
+   "n_groups": 5
+  },
+  "simulation": {
+   "pilot_reps": 200,
+   "final_reps": 2000,
+   "pilot_seed": 101,
+   "final_seed": 202
+  }
+ }
+}

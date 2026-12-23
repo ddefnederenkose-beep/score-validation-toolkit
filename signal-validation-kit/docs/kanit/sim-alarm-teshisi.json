@@ -1,0 +1,110 @@
+{
+ "tarih": "2026-12-23",
+ "aciklama": "Alarm teshisi (alarm_origin) olcumu. n_resamples 199, 8 hisse 40 gun (aksi yazilmadikca).",
+ "teshis_tek_basina": {
+  "tetiklenen_esik_3.5": {
+   "tekrar": 300,
+   "price_derived": 300,
+   "auc_medyan": 1.0
+  },
+  "tetiklenen_esik_2.5": {
+   "tekrar": 300,
+   "price_derived": 300,
+   "auc_medyan": 0.994
+  },
+  "tetiklenen_vol_of_vol_0.25": {
+   "tekrar": 300,
+   "price_derived": 300
+  },
+  "tetiklenen_teshis_geriye_bakis_3": {
+   "tekrar": 200,
+   "price_derived": 200,
+   "auc_min": 0.973
+  },
+  "tetiklenen_teshis_geriye_bakis_12": {
+   "tekrar": 200,
+   "price_derived": 200,
+   "auc_min": 0.988
+  },
+  "tetiklenen_teshis_geriye_bakis_24": {
+   "tekrar": 200,
+   "price_derived": 200,
+   "auc_min": 0.994
+  },
+  "rastgele_etki_yok": {
+   "tekrar": 300,
+   "price_derived": 0,
+   "not_detected": 280,
+   "unclear": 20,
+   "auc_en_buyuk": 0.583
+  },
+  "rastgele_etki_0.3": {
+   "tekrar": 300,
+   "price_derived": 0,
+   "not_detected": 280,
+   "unclear": 20
+  },
+  "rastgele_etki_1.0": {
+   "tekrar": 300,
+   "price_derived": 0,
+   "not_detected": 279,
+   "unclear": 21
+  },
+  "rastgele_vol_of_vol_0.25": {
+   "tekrar": 300,
+   "price_derived": 0,
+   "not_detected": 284,
+   "unclear": 16
+  },
+  "rastgele_geriye_bakis_3_12_24": {
+   "tekrar": 600,
+   "price_derived": 0
+  },
+  "rastgele_80_gun_12_hisse": {
+   "tekrar": 300,
+   "price_derived": 0,
+   "not_detected": 300
+  },
+  "tetiklenen_20_gun_4_hisse": {
+   "tekrar": 300,
+   "not_run": 259,
+   "price_derived": 39,
+   "unclear": 2,
+   "not": "20'den az olayda teshis yapilmaz"
+  }
+ },
+ "karar_kapisiyla_birlikte_1000_tekrar": {
+  "tetiklenen_esik_3.5": {
+   "confirmed": 999,
+   "conf_and_pass": 0,
+   "origin_fail": 998
+  },
+  "tetiklenen_esik_2.5": {
+   "confirmed": 1000,
+   "conf_and_pass": 0,
+   "origin_fail": 1000
+  },
+  "tetiklenen_vol_of_vol_0.25": {
+   "confirmed": 1000,
+   "conf_and_pass": 0,
+   "origin_fail": 1000
+  },
+  "rastgele_etki_yok": {
+   "confirmed": 23,
+   "gate_fail": 42,
+   "conf_and_pass": 23,
+   "origin_fail": 0
+  },
+  "rastgele_gercek_etki": {
+   "confirmed": 1000,
+   "gate_fail": 42,
+   "conf_and_pass": 958,
+   "origin_fail": 0
+  }
+ },
+ "kosullu_test": "Kurulmadi. Tetiklenen dunyalarda alarm barlarinin 'benzeri bulunan' payi sifira yakin (alarmsiz barlarin en hareketli yuzde 1'inin altinda kalan alarm yok); eslestirilecek bar olmadigi icin kosullu rastgelelestirme tanimsiz. 21-22 Aralik eslestirme ve regresyon denemeleri (yuzde 31 ve ustu yanlis dogrulama) ayni nedeni gosteriyor.",
+ "sinirlar": [
+  "Yalnizca iki uc dunya sinandi: tamamen fiyat tetikli ve tamamen bagimsiz. Kismen fiyata bagli alarm (AUC 0,6-0,9) sentetik ureticide yok.",
+  "Teshis yalnizca fiyat araligi oranina bakar; hacim ya da haber gibi baska kaynaklari gormez."
+ ]
+}

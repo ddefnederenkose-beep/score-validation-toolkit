@@ -1,0 +1,11 @@
+{
+  "root": "/tam/yol/calisma-klasoru",
+  "runs_dir": "runs",
+  "datasets": {
+    "demo-anomali": {"signals": "demo/events.csv", "prices": "demo/bars.csv", "synthetic": true}
+  },
+  "locks": {
+    "demo-anomaly-v1": "demo/locks/demo-anomaly-v1.lock"
+  },
+  "limits": {"max_file_mb": 200, "max_concurrent": 1}
+}

@@ -1,0 +1,964 @@
+{
+ "tarih": "2026-12-23",
+ "konu": "Olay calismasi cikarimi: eski gun kumeli bootstrap-t ile yeni kontrol katkili test",
+ "duzen": "Plan: 5 dk bar, hedef parkinson_delta_vs_control, ufuklar 3/6/12 bar, ana ufuk 6, tek yonlu, aile Holm, asgari 20 gun ve 30 olay. Aile orani: uc ufuktan en az biri reddedildi. Tek test: ana ufukta duzeltmesiz p <= 0.05.",
+ "senaryolar": {
+  "svk.synth varyantlari": {
+   "base40": "40 gun, varsayilan",
+   "d60": "60 gun",
+   "d120": "120 gun",
+   "sym20": "20 hisse",
+   "sym4r1": "4 hisse, sik alarm",
+   "vov25": "oynakligin oynakligi 0.25",
+   "pers99": "oynaklik kaliciligi 0.99",
+   "mkt3": "guclu piyasa faktoru",
+   "rare80": "80 gun, seyrek alarm",
+   "seas12": "guclu gun ici mevsimsellik"
+  },
+  "bagimsiz uretici (gen.py: garch_world)": {
+   "g_rand40": "GARCH(1,1), t(5) yenilikler, U bicimli mevsimsellik, kalin kuyruklu acilis bosluklari; 40 gun",
+   "g_rand80": "80 gun",
+   "g_clust60": "alarmlar gunlere kumelenmis, 60 gun",
+   "g_open40": "alarmlar acilis saatlerinde",
+   "g_sym20": "20 hisse",
+   "g_df3": "t(3) yenilikler, 60 gun"
+  }
+ },
+ "etkisiz_dunya": {
+  "d60": {
+   "eski_bootstrap_t": {
+    "reps": 5000,
+    "family_rejects": 261,
+    "family_rate": 0.0522,
+    "family_ci95": [
+     0.0462,
+     0.0587
+    ],
+    "primary_single_test_rate": 0.0596,
+    "primary_tested": 5000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 5000,
+    "family_rejects": 160,
+    "family_rate": 0.032,
+    "family_ci95": [
+     0.0273,
+     0.0373
+    ],
+    "primary_single_test_rate": 0.0468,
+    "primary_tested": 5000
+   }
+  },
+  "d120": {
+   "eski_bootstrap_t": {
+    "reps": 2500,
+    "family_rejects": 111,
+    "family_rate": 0.0444,
+    "family_ci95": [
+     0.0367,
+     0.0532
+    ],
+    "primary_single_test_rate": 0.052,
+    "primary_tested": 2500
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 2500,
+    "family_rejects": 69,
+    "family_rate": 0.0276,
+    "family_ci95": [
+     0.0215,
+     0.0348
+    ],
+    "primary_single_test_rate": 0.0428,
+    "primary_tested": 2500
+   }
+  },
+  "sym20": {
+   "eski_bootstrap_t": {
+    "reps": 2500,
+    "family_rejects": 135,
+    "family_rate": 0.054,
+    "family_ci95": [
+     0.0455,
+     0.0636
+    ],
+    "primary_single_test_rate": 0.0572,
+    "primary_tested": 2500
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 2500,
+    "family_rejects": 83,
+    "family_rate": 0.0332,
+    "family_ci95": [
+     0.0265,
+     0.041
+    ],
+    "primary_single_test_rate": 0.0488,
+    "primary_tested": 2500
+   }
+  },
+  "sym4r1": {
+   "eski_bootstrap_t": {
+    "reps": 2500,
+    "family_rejects": 155,
+    "family_rate": 0.062,
+    "family_ci95": [
+     0.0529,
+     0.0722
+    ],
+    "primary_single_test_rate": 0.0552,
+    "primary_tested": 2500
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 2500,
+    "family_rejects": 88,
+    "family_rate": 0.0352,
+    "family_ci95": [
+     0.0283,
+     0.0432
+    ],
+    "primary_single_test_rate": 0.0412,
+    "primary_tested": 2500
+   }
+  },
+  "vov25": {
+   "eski_bootstrap_t": {
+    "reps": 2500,
+    "family_rejects": 177,
+    "family_rate": 0.0708,
+    "family_ci95": [
+     0.0611,
+     0.0816
+    ],
+    "primary_single_test_rate": 0.0744,
+    "primary_tested": 2500
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 2500,
+    "family_rejects": 68,
+    "family_rate": 0.0272,
+    "family_ci95": [
+     0.0212,
+     0.0344
+    ],
+    "primary_single_test_rate": 0.0432,
+    "primary_tested": 2500
+   }
+  },
+  "pers99": {
+   "eski_bootstrap_t": {
+    "reps": 2500,
+    "family_rejects": 148,
+    "family_rate": 0.0592,
+    "family_ci95": [
+     0.0503,
+     0.0692
+    ],
+    "primary_single_test_rate": 0.0644,
+    "primary_tested": 2500
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 2500,
+    "family_rejects": 74,
+    "family_rate": 0.0296,
+    "family_ci95": [
+     0.0233,
+     0.037
+    ],
+    "primary_single_test_rate": 0.0404,
+    "primary_tested": 2500
+   }
+  },
+  "mkt3": {
+   "eski_bootstrap_t": {
+    "reps": 2500,
+    "family_rejects": 130,
+    "family_rate": 0.052,
+    "family_ci95": [
+     0.0436,
+     0.0614
+    ],
+    "primary_single_test_rate": 0.052,
+    "primary_tested": 2500
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 2500,
+    "family_rejects": 95,
+    "family_rate": 0.038,
+    "family_ci95": [
+     0.0309,
+     0.0463
+    ],
+    "primary_single_test_rate": 0.0436,
+    "primary_tested": 2500
+   }
+  },
+  "rare80": {
+   "eski_bootstrap_t": {
+    "reps": 2500,
+    "family_rejects": 121,
+    "family_rate": 0.0484,
+    "family_ci95": [
+     0.0403,
+     0.0576
+    ],
+    "primary_single_test_rate": 0.0516,
+    "primary_tested": 2500
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 2500,
+    "family_rejects": 81,
+    "family_rate": 0.0324,
+    "family_ci95": [
+     0.0258,
+     0.0401
+    ],
+    "primary_single_test_rate": 0.0412,
+    "primary_tested": 2500
+   }
+  },
+  "seas12": {
+   "eski_bootstrap_t": {
+    "reps": 2500,
+    "family_rejects": 143,
+    "family_rate": 0.0572,
+    "family_ci95": [
+     0.0484,
+     0.067
+    ],
+    "primary_single_test_rate": 0.0604,
+    "primary_tested": 2500
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 2500,
+    "family_rejects": 76,
+    "family_rate": 0.0304,
+    "family_ci95": [
+     0.024,
+     0.0379
+    ],
+    "primary_single_test_rate": 0.0428,
+    "primary_tested": 2500
+   }
+  },
+  "g_rand40": {
+   "eski_bootstrap_t": {
+    "reps": 5000,
+    "family_rejects": 275,
+    "family_rate": 0.055,
+    "family_ci95": [
+     0.0488,
+     0.0617
+    ],
+    "primary_single_test_rate": 0.057,
+    "primary_tested": 5000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 5000,
+    "family_rejects": 131,
+    "family_rate": 0.0262,
+    "family_ci95": [
+     0.022,
+     0.031
+    ],
+    "primary_single_test_rate": 0.037,
+    "primary_tested": 5000
+   }
+  },
+  "g_rand80": {
+   "eski_bootstrap_t": {
+    "reps": 2500,
+    "family_rejects": 129,
+    "family_rate": 0.0516,
+    "family_ci95": [
+     0.0433,
+     0.061
+    ],
+    "primary_single_test_rate": 0.06,
+    "primary_tested": 2500
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 2500,
+    "family_rejects": 61,
+    "family_rate": 0.0244,
+    "family_ci95": [
+     0.0187,
+     0.0312
+    ],
+    "primary_single_test_rate": 0.0408,
+    "primary_tested": 2500
+   }
+  },
+  "g_clust60": {
+   "eski_bootstrap_t": {
+    "reps": 5000,
+    "family_rejects": 148,
+    "family_rate": 0.0296,
+    "family_ci95": [
+     0.0251,
+     0.0347
+    ],
+    "primary_single_test_rate": 0.0558,
+    "primary_tested": 2940
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 5000,
+    "family_rejects": 64,
+    "family_rate": 0.0128,
+    "family_ci95": [
+     0.0099,
+     0.0163
+    ],
+    "primary_single_test_rate": 0.0327,
+    "primary_tested": 2940
+   }
+  },
+  "g_open40": {
+   "eski_bootstrap_t": {
+    "reps": 2500,
+    "family_rejects": 137,
+    "family_rate": 0.0548,
+    "family_ci95": [
+     0.0462,
+     0.0645
+    ],
+    "primary_single_test_rate": 0.078,
+    "primary_tested": 2500
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 2500,
+    "family_rejects": 58,
+    "family_rate": 0.0232,
+    "family_ci95": [
+     0.0177,
+     0.0299
+    ],
+    "primary_single_test_rate": 0.0472,
+    "primary_tested": 2500
+   }
+  },
+  "g_sym20": {
+   "eski_bootstrap_t": {
+    "reps": 2500,
+    "family_rejects": 114,
+    "family_rate": 0.0456,
+    "family_ci95": [
+     0.0378,
+     0.0545
+    ],
+    "primary_single_test_rate": 0.0504,
+    "primary_tested": 2500
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 2500,
+    "family_rejects": 64,
+    "family_rate": 0.0256,
+    "family_ci95": [
+     0.0198,
+     0.0326
+    ],
+    "primary_single_test_rate": 0.036,
+    "primary_tested": 2500
+   }
+  },
+  "g_df3": {
+   "eski_bootstrap_t": {
+    "reps": 2500,
+    "family_rejects": 138,
+    "family_rate": 0.0552,
+    "family_ci95": [
+     0.0466,
+     0.0649
+    ],
+    "primary_single_test_rate": 0.0584,
+    "primary_tested": 2500
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 2500,
+    "family_rejects": 59,
+    "family_rate": 0.0236,
+    "family_ci95": [
+     0.018,
+     0.0303
+    ],
+    "primary_single_test_rate": 0.0352,
+    "primary_tested": 2500
+   }
+  },
+  "base40": {
+   "eski_bootstrap_t": {
+    "reps": 7500,
+    "family_rejects": 408,
+    "family_rate": 0.0544,
+    "family_ci95": [
+     0.0494,
+     0.0598
+    ],
+    "primary_single_test_rate": 0.0613,
+    "primary_tested": 7500
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 7500,
+    "family_rejects": 255,
+    "family_rate": 0.034,
+    "family_ci95": [
+     0.03,
+     0.0384
+    ],
+    "primary_single_test_rate": 0.0475,
+    "primary_tested": 7500
+   }
+  }
+ },
+ "guc_etki_0.1": {
+  "base40": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 518,
+    "family_rate": 0.518,
+    "family_ci95": [
+     0.4865,
+     0.5494
+    ],
+    "primary_single_test_rate": 0.596,
+    "primary_tested": 1000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 448,
+    "family_rate": 0.448,
+    "family_ci95": [
+     0.4169,
+     0.4794
+    ],
+    "primary_single_test_rate": 0.572,
+    "primary_tested": 1000
+   }
+  },
+  "d60": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 718,
+    "family_rate": 0.718,
+    "family_ci95": [
+     0.689,
+     0.7457
+    ],
+    "primary_single_test_rate": 0.792,
+    "primary_tested": 1000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 656,
+    "family_rate": 0.656,
+    "family_ci95": [
+     0.6256,
+     0.6854
+    ],
+    "primary_single_test_rate": 0.761,
+    "primary_tested": 1000
+   }
+  },
+  "d120": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 951,
+    "family_rate": 0.951,
+    "family_ci95": [
+     0.9357,
+     0.9635
+    ],
+    "primary_single_test_rate": 0.975,
+    "primary_tested": 1000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 940,
+    "family_rate": 0.94,
+    "family_ci95": [
+     0.9234,
+     0.9539
+    ],
+    "primary_single_test_rate": 0.971,
+    "primary_tested": 1000
+   }
+  },
+  "sym20": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 826,
+    "family_rate": 0.826,
+    "family_ci95": [
+     0.8011,
+     0.849
+    ],
+    "primary_single_test_rate": 0.902,
+    "primary_tested": 1000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 793,
+    "family_rate": 0.793,
+    "family_ci95": [
+     0.7665,
+     0.8177
+    ],
+    "primary_single_test_rate": 0.886,
+    "primary_tested": 1000
+   }
+  },
+  "vov25": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 230,
+    "family_rate": 0.23,
+    "family_ci95": [
+     0.2042,
+     0.2574
+    ],
+    "primary_single_test_rate": 0.273,
+    "primary_tested": 1000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 122,
+    "family_rate": 0.122,
+    "family_ci95": [
+     0.1024,
+     0.1439
+    ],
+    "primary_single_test_rate": 0.207,
+    "primary_tested": 1000
+   }
+  },
+  "g_rand40": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 242,
+    "family_rate": 0.242,
+    "family_ci95": [
+     0.2157,
+     0.2698
+    ],
+    "primary_single_test_rate": 0.28,
+    "primary_tested": 1000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 172,
+    "family_rate": 0.172,
+    "family_ci95": [
+     0.1491,
+     0.1968
+    ],
+    "primary_single_test_rate": 0.241,
+    "primary_tested": 1000
+   }
+  },
+  "g_rand80": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 417,
+    "family_rate": 0.417,
+    "family_ci95": [
+     0.3862,
+     0.4483
+    ],
+    "primary_single_test_rate": 0.514,
+    "primary_tested": 1000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 338,
+    "family_rate": 0.338,
+    "family_ci95": [
+     0.3087,
+     0.3683
+    ],
+    "primary_single_test_rate": 0.468,
+    "primary_tested": 1000
+   }
+  },
+  "g_clust60": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 122,
+    "family_rate": 0.122,
+    "family_ci95": [
+     0.1024,
+     0.1439
+    ],
+    "primary_single_test_rate": 0.2222,
+    "primary_tested": 612
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 75,
+    "family_rate": 0.075,
+    "family_ci95": [
+     0.0594,
+     0.0931
+    ],
+    "primary_single_test_rate": 0.1732,
+    "primary_tested": 612
+   }
+  },
+  "g_df3": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 263,
+    "family_rate": 0.263,
+    "family_ci95": [
+     0.2359,
+     0.2915
+    ],
+    "primary_single_test_rate": 0.298,
+    "primary_tested": 1000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 169,
+    "family_rate": 0.169,
+    "family_ci95": [
+     0.1463,
+     0.1937
+    ],
+    "primary_single_test_rate": 0.226,
+    "primary_tested": 1000
+   }
+  }
+ },
+ "guc_etki_0.2": {
+  "base40": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 954,
+    "family_rate": 0.954,
+    "family_ci95": [
+     0.9391,
+     0.9661
+    ],
+    "primary_single_test_rate": 0.973,
+    "primary_tested": 1000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 946,
+    "family_rate": 0.946,
+    "family_ci95": [
+     0.9301,
+     0.9592
+    ],
+    "primary_single_test_rate": 0.971,
+    "primary_tested": 1000
+   }
+  },
+  "d60": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 997,
+    "family_rate": 0.997,
+    "family_ci95": [
+     0.9913,
+     0.9994
+    ],
+    "primary_single_test_rate": 0.999,
+    "primary_tested": 1000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 995,
+    "family_rate": 0.995,
+    "family_ci95": [
+     0.9884,
+     0.9984
+    ],
+    "primary_single_test_rate": 0.999,
+    "primary_tested": 1000
+   }
+  },
+  "d120": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 1000,
+    "family_rate": 1.0,
+    "family_ci95": [
+     0.9963,
+     1.0
+    ],
+    "primary_single_test_rate": 1.0,
+    "primary_tested": 1000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 1000,
+    "family_rate": 1.0,
+    "family_ci95": [
+     0.9963,
+     1.0
+    ],
+    "primary_single_test_rate": 1.0,
+    "primary_tested": 1000
+   }
+  },
+  "sym20": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 1000,
+    "family_rate": 1.0,
+    "family_ci95": [
+     0.9963,
+     1.0
+    ],
+    "primary_single_test_rate": 1.0,
+    "primary_tested": 1000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 1000,
+    "family_rate": 1.0,
+    "family_ci95": [
+     0.9963,
+     1.0
+    ],
+    "primary_single_test_rate": 1.0,
+    "primary_tested": 1000
+   }
+  },
+  "vov25": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 536,
+    "family_rate": 0.536,
+    "family_ci95": [
+     0.5045,
+     0.5673
+    ],
+    "primary_single_test_rate": 0.563,
+    "primary_tested": 1000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 387,
+    "family_rate": 0.387,
+    "family_ci95": [
+     0.3567,
+     0.418
+    ],
+    "primary_single_test_rate": 0.491,
+    "primary_tested": 1000
+   }
+  },
+  "g_rand40": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 580,
+    "family_rate": 0.58,
+    "family_ci95": [
+     0.5487,
+     0.6108
+    ],
+    "primary_single_test_rate": 0.667,
+    "primary_tested": 1000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 467,
+    "family_rate": 0.467,
+    "family_ci95": [
+     0.4357,
+     0.4985
+    ],
+    "primary_single_test_rate": 0.617,
+    "primary_tested": 1000
+   }
+  },
+  "g_rand80": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 873,
+    "family_rate": 0.873,
+    "family_ci95": [
+     0.8508,
+     0.893
+    ],
+    "primary_single_test_rate": 0.916,
+    "primary_tested": 1000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 829,
+    "family_rate": 0.829,
+    "family_ci95": [
+     0.8042,
+     0.8518
+    ],
+    "primary_single_test_rate": 0.906,
+    "primary_tested": 1000
+   }
+  },
+  "g_clust60": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 251,
+    "family_rate": 0.251,
+    "family_ci95": [
+     0.2244,
+     0.2791
+    ],
+    "primary_single_test_rate": 0.4477,
+    "primary_tested": 612
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 175,
+    "family_rate": 0.175,
+    "family_ci95": [
+     0.1519,
+     0.2
+    ],
+    "primary_single_test_rate": 0.3971,
+    "primary_tested": 612
+   }
+  },
+  "g_df3": {
+   "eski_bootstrap_t": {
+    "reps": 1000,
+    "family_rejects": 608,
+    "family_rate": 0.608,
+    "family_ci95": [
+     0.577,
+     0.6384
+    ],
+    "primary_single_test_rate": 0.668,
+    "primary_tested": 1000
+   },
+   "yeni_kontrol_katkili": {
+    "reps": 1000,
+    "family_rejects": 493,
+    "family_rate": 0.493,
+    "family_ci95": [
+     0.4616,
+     0.5245
+    ],
+    "primary_single_test_rate": 0.612,
+    "primary_tested": 1000
+   }
+  }
+ },
+ "ilk_tur_base40_5000_tekrar_aile_ve_tek_test_yuzde": {
+  "bootstrap_t": [
+   5.64,
+   6.36
+  ],
+  "t_D-1": [
+   4.84,
+   5.78
+  ],
+  "wild": [
+   4.66,
+   5.66
+  ],
+  "isaret_cevirme": [
+   4.6,
+   5.62
+  ],
+  "blok3_bootstrap": [
+   7.06,
+   null
+  ],
+  "blok5_bootstrap": [
+   9.56,
+   null
+  ],
+  "HAC5": [
+   9.54,
+   null
+  ],
+  "HAC10": [
+   13.66,
+   null
+  ],
+  "jackknife_t": [
+   4.8,
+   5.76
+  ],
+  "not": "Blok bootstrap ve HAC kotulestirdi; duz t, wild ve jackknife tek testte %5'in ustunde kaldi. Tani: etki tahmini yansiz, t istatistiginin standart sapmasi 1.05-1.07; neden paylasilan kontrol gunleri."
+ },
+ "ornek_plan_nihai_denetim": {
+  "eski": "102/2000",
+  "yeni": "61/2000",
+  "tetiklenen_dunya_yeni": "1999/2000 (alarm teshisi ve plasebo ile yakalanir)"
+ },
+ "karar_kapisi_1000_tekrar_40_gun_8_hisse": {
+  "eski": {
+   "trig": {
+    "confirmed": 999,
+    "gate_fail": 1000,
+    "conf_and_pass": 0,
+    "pre": 986,
+    "symbol": 40,
+    "day": 23,
+    "notrun": 0,
+    "origin_fail": 998
+   },
+   "eff": {
+    "confirmed": 1000,
+    "gate_fail": 42,
+    "conf_and_pass": 958,
+    "pre": 11,
+    "symbol": 16,
+    "day": 18,
+    "notrun": 0,
+    "origin_fail": 0
+   },
+   "rand": {
+    "confirmed": 23,
+    "gate_fail": 42,
+    "conf_and_pass": 23,
+    "pre": 11,
+    "symbol": 16,
+    "day": 18,
+    "notrun": 0,
+    "origin_fail": 0
+   }
+  },
+  "yeni": {
+   "trig": {
+    "confirmed": 999,
+    "gate_fail": 1000,
+    "conf_and_pass": 0,
+    "pre": 993,
+    "symbol": 34,
+    "day": 17,
+    "notrun": 0,
+    "origin_fail": 998
+   },
+   "eff": {
+    "confirmed": 998,
+    "gate_fail": 41,
+    "conf_and_pass": 957,
+    "pre": 13,
+    "symbol": 16,
+    "day": 16,
+    "notrun": 0,
+    "origin_fail": 0
+   },
+   "rand": {
+    "confirmed": 12,
+    "gate_fail": 41,
+    "conf_and_pass": 12,
+    "pre": 13,
+    "symbol": 16,
+    "day": 16,
+    "notrun": 0,
+    "origin_fail": 0
+   }
+  }
+ },
+ "kaynaklar": [
+  "Cameron, Gelbach, Miller (2008), Bootstrap-Based Improvements for Inference with Clustered Errors, REStat 90(3):414-427",
+  "MacKinnon, Nielsen, Webb (2023), Cluster-robust inference: A guide to empirical practice, J. Econometrics 232(2):272-299"
+ ],
+ "betikler": "docs/kanit/cikarim-arastirmasi/ (gen.py veri uretir, cand.py adaylar, ev.py sayim). Calisma dizini /tmp/inf varsayilir."
+}
