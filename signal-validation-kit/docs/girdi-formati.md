@@ -134,6 +134,9 @@ geçildi ama yöntem güvenilir değil, kanıt sayılmaz"):
 - Olay verisinde üç plasebo testinden biri (iki yönlü, Holm düzeltmeli) reddediyorsa: sinyalden
   önceki pencere, aynı anda başka hisse, aynı hisse ve saatte bir önceki gün.
 - Skor verisinde, kendi veride kesit içi karıştırma denetimi kalıyorsa.
+- Gün içi olay verisinde alarm teşhisi "fiyat hareketinden türüyor" diyorsa (alarm barlarının
+  alarmsız barlardan daha hareketli olma olasılığı, AUC, anlamlı biçimde 0,60 üstünde). Yarış
+  planlarında teşhis yalnızca bilgi olarak raporlanır.
 
 Denetimlerden biri çalıştırılmadıysa kapı "eksik" olarak raporlanır ve karar değişmez. Kural
 planla birlikte kilitlenir; sonuç görüldükten sonra kapatılamaz. Yarış (`versus`) ve `car`

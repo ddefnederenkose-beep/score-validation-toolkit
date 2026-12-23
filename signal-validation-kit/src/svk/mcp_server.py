@@ -125,6 +125,8 @@ def _warnings(res: dict) -> list[str]:
         w.add("LEAKAGE_EXCLUDED")
     if "audit" not in res:
         w.add("NO_METHOD_AUDIT")
+    if any(o["verdict"] == "price_derived" for o in res.get("origin", [])):
+        w.add("ALARM_PRICE_DERIVED")
     gate = res.get("gate", {}).get("status")
     if gate == "fail":
         w.add("METHOD_GATE_FAILED")

@@ -276,3 +276,29 @@ def test_placebo_frames_are_shifted_copies_that_avoid_real_events():
         assert g.clean(f["s"].to_numpy(), f["row"].to_numpy(), f["ca"].to_numpy(), f["ce"].to_numpy(), k).all()
     assert (fr["day"]["row"] == ev.loc[fr["day"].index, "row"] - 1).all()
     assert (fr["symbol"]["s"] != ev.loc[fr["symbol"].index, "s"]).all()
+
+
+def test_alarm_origin_separates_price_triggered_from_random_alarms():
+    """Teshis: tetiklenen alarmda AUC 1'e yakin ve karar kapisi kalir; rastgele alarmda AUC 0,5
+    civarinda ve kapi etkilenmez. Teshis alarm sonrasi fiyatlara bakmaz."""
+    from svk.runner import evaluate_gate
+    vp = _gate_plan()
+    trig = analyze(vp, *make_world(vp, {"alarm": "triggered", "trigger_mult": 3.5, "n_days": 40}, 5)[:2])
+    o = trig["origin"][0]
+    assert o["verdict"] == "price_derived" and o["best_lag"] == 0 and o["gated"]
+    lag0 = next(x for x in o["lags"] if x["lag"] == 0)
+    assert lag0["auc"] > 0.95 and lag0["comparable_share"] < 0.2 and lag0["top5_share"] > 0.9
+    assert any(c["code"] == "ALARM_ORIGIN" and c["status"] == "fail" for c in evaluate_gate(vp, trig, None)["checks"])
+
+    world = {"vol_effect": 1.0, "n_days": 40}           # alarm sonrasi buyuk etki: teshisi oynatmamali
+    panel, sig, _ = make_world(vp, world, 7)
+    rnd = analyze(vp, panel, sig)
+    o = rnd["origin"][0]
+    assert o["verdict"] in {"not_detected", "unclear"} and all(abs(x["auc"] - 0.5) < 0.1 for x in o["lags"])
+    assert not any(c["code"] == "ALARM_ORIGIN" and c["status"] == "fail" for c in evaluate_gate(vp, rnd, None)["checks"])
+
+    # yaris planinda teshis bilgi amaclidir, kapiya girmez
+    race = validate_plan({**copy.deepcopy(DEMO_PLANS["race"]), "inference": {"n_resamples": 199}})
+    rr = analyze(race, *make_world(race, {"alarm": "triggered", "trigger_mult": 3.5, "n_days": 40}, 5)[:2])
+    assert rr["origin"][0]["verdict"] == "price_derived" and not rr["origin"][0]["gated"]
+    assert not any(c["code"] == "ALARM_ORIGIN" for c in evaluate_gate(race, rr, None)["checks"])

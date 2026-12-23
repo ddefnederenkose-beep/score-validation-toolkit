@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from . import SCHEMA_VERSION, __version__
-from .event import Grid, drop_overlaps, event_effects, placebo_frames, rival_events
+from .event import alarm_origin, Grid, drop_overlaps, event_effects, placebo_frames, rival_events
 from .io import load_prices, load_signals, locate
 from .lock import LockError, load_lock, sha256_file
 from .score import cross_sections, staleness, symbol_permutation_p
@@ -82,6 +82,17 @@ def evaluate_gate(plan: dict, res: dict, audit: dict | None) -> dict:
                        "label": f'{PLACEBO_LABEL[r["kind"]]} ({r["hypothesis"]})', "status": r["status"],
                        "detail": "Yeterli sahte olay yok." if r["status"] == "not_run" else
                        f'{r["n"]} sahte olay, düzeltilmiş p = {r["p_adj"]:.3f}'})
+    for o in res.get("origin", []):
+        if o["verdict"] == "not_run" or not o["gated"]:
+            continue
+        b = next(x for x in o["lags"] if x["lag"] == o["best_lag"])
+        txt = {"price_derived": "Alarm, fiyat hareketinin kendisinden büyük ölçüde tahmin edilebiliyor; kontrol "
+                                "pencereleriyle ölçülen etki alarma atfedilemez. Yarış planı (versus) gerekir.",
+               "not_detected": "Alarm ile o andaki fiyat hareketi arasında belirgin bir bağ görülmedi.",
+               "unclear": "Zayıf bir bağ var; kesin değil."}[o["verdict"]]
+        checks.append({"code": "ALARM_ORIGIN", "label": f'Alarmın kaynağı ({o["event_type"]})',
+                       "status": "fail" if o["verdict"] == "price_derived" else "pass",
+                       "detail": f'AUC = {b["auc"]:.2f}. {txt}'})
     st = {c["status"] for c in checks}
     status = "fail" if "fail" in st else ("partial" if "not_run" in st or not checks else "pass")
     return {"status": status, "checks": checks}
@@ -95,7 +106,7 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placeb
     grid = Grid(panel, plan)
     loc = locate(sig, panel, plan)
     inf = plan["inference"]
-    members, flow, decay, placebos = [], {}, [], []
+    members, flow, decay, placebos, origin = [], {}, [], [], {}
     if placebo is None:
         placebo = not light
     kmax = max(k for h in plan["hypotheses"] for k in h["horizons"])
@@ -105,8 +116,17 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placeb
             ev = drop_overlaps(loc[loc["event_type"] == h["event_type"]], kmax)
             rival, theta = rival_events(grid, ev, kmax) if h.get("versus") else (None, None)
             # negatif kontroller: yalnizca kontrollu hedefte ve rakipsiz olcumde anlamlidir
-            if placebo and plan["gate"]["enabled"] and h["target"] != "car" and rival is None:
+            gated = h["target"] != "car" and rival is None
+            if placebo and plan["gate"]["enabled"] and gated:
                 placebos += _event_placebos(grid, ev, h, plan)
+            if placebo:
+                # alarm teshisi: yalnizca alarm ani ve oncesindeki fiyatlar; olay turu basina bir kez
+                o = origin.get(h["event_type"])
+                if o is None:
+                    o = origin[h["event_type"]] = {
+                        "event_type": h["event_type"], "gated": False,
+                        **alarm_origin(grid, ev, plan, rng_for(inf["seed"], f"origin|{h['event_type']}"))}
+                o["gated"] = o["gated"] or (gated and plan["gate"]["enabled"])
             for k in h["horizons"]:
                 eff = event_effects(grid, ev, h["target"], k, plan)
                 ok = eff["reason"] == ""
@@ -215,7 +235,7 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placeb
             if m["decision"] == "reject" and me is not None and abs(m["effect"]) < me:
                 m["decision"] = "reject_below_min_effect"
     out = {"members": members, "any_reject": any(m["decision"].startswith("reject") for m in members),
-           "placebo": placebos}
+           "placebo": placebos, "origin": list(origin.values())}
     if light:
         return out
     r = loc["reason"]

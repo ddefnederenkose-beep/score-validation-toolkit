@@ -85,6 +85,17 @@ de yakalar. Bu yüzden alarmın nasıl ve ne zaman damgalandığı sorusu açık
 Sınır: veri yeterliliği, sentetik dünyanın oynaklık yapısı gerçek veriye benzediği ölçüde
 doğrudur ve karar kapısının yaklaşık yüzde 5'lik eleme payını içermez.
 
+## 23 Aralık: alarm teşhisi
+
+| Madde | Kanıt | Durum |
+|---|---|---|
+| Alarm fiyat hareketinden mi türüyor (AUC) | `tests/test_new_inference.py::test_alarm_origin_separates_price_triggered_from_random_alarms`; `docs/kanit/sim-alarm-teshisi.json`: tetiklenen alarm 1.500 / 1.500 yakalandı, bağımsız alarmda yanlış teşhis 0 / 2.400 | Geçti |
+| Teşhis karara bağlı (rakipsiz ölçümde) | Aynı dosya: tetiklenen alarmda yanlış doğrulama 14 / 1.000 yerine 0 / 1.000; sağlam alarmın elenmesi 42 / 1.000, değişmedi | Kapandı (sentetik dünyada) |
+| Koşullu test | Kurulmadı: fiyat tetikli alarmın benzeri alarmsız bar yok, eşleştirme tanımsız. Geçerli tasarım yarış (`versus`) | Bilinçli olarak yok |
+
+Sınır: kısmen fiyata bağlı alarm (AUC 0,6 ile 0,9 arası) sınanmadı; sentetik üretici yalnızca iki
+ucu üretiyor. Teşhis yalnızca fiyat aralığına bakar.
+
 ## Henüz yapılmayanlar
 
 Gerçek Quantex verisiyle tekrar (madde 02), kurum devri (madde 06), Claude masaüstü ile MCP

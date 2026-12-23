@@ -56,6 +56,7 @@ GLOSSARY = [
     ("p değeri", "Gerçekte hiçbir ilişki olmasaydı bu kadar büyük bir etkinin tesadüfen görülme olasılığı. Küçük olması ilişkinin büyük ya da kullanışlı olduğunu göstermez."),
     ("Düzeltilmiş p", "Aynı anda birden çok iddia sınandığı için sıkılaştırılmış p değeri."),
     ("Kontrol penceresi", "Aynı hissenin, sinyal olmayan geçmiş günlerdeki karşılaştırma dönemi."),
+    ("AUC", "Alarm barlarının alarmsız barlardan daha hareketli olma olasılığı; 0,5 fark yok demektir."),
     ("Plasebo testi", "Etkinin olmaması gereken bir yerde aynı ölçümü yapmak. Orada da etki çıkıyorsa ölçüm yanıltıcıdır."),
     ("Yanlış doğrulama oranı", "Hiçbir etki olmayan yapay veride yöntemin yine de \"doğrulandı\" deme sıklığı."),
     ("IC", "Skor sıralaması ile sonraki getiri sıralaması arasındaki korelasyon; -1 ile 1 arasındadır."),
@@ -260,6 +261,42 @@ def _plain_summary(res: dict) -> str:
             + "".join(f"<li>{E(t)}</li>" for t in ps["not_claimed"]) + "</ul></div>")
 
 
+ORIGIN = {"price_derived": ("Fiyat hareketinden türüyor", "bad",
+                            "Alarm, çaldığı andaki fiyat hareketinden büyük ölçüde tahmin edilebiliyor. Böyle bir alarmın "
+                            "ardından görülen oynaklık, alarmın bilgisi olmadan da beklenir; çünkü büyük hareketlerin "
+                            "ardından oynaklık kendiliğinden yüksek kalır. Alarmla aynı ölçüde hareketli ama alarm "
+                            "çalmamış bar neredeyse bulunmadığından, eşleştirmeli bir karşılaştırma da kurulamaz. "
+                            "Geçerli tasarım, alarmı kuralına yakın basit bir rakiple yarıştırmaktır (versus)."),
+          "not_detected": ("Bağ görülmedi", "ok",
+                           "Alarmın çaldığı barlar, alarm olmayan barlardan belirgin biçimde daha hareketli değil. "
+                           "Bu, alarmın başka bir fiyat özelliğinden türemediğini kanıtlamaz; yalnızca fiyat "
+                           "aralığı sınanmıştır."),
+          "unclear": ("Belirsiz", "wait", "Zayıf bir bağ var, ancak eşik düzeyinde değil."),
+          "not_run": ("Yapılmadı", "wait", "Günlük veride ya da 20'den az olayda teşhis yapılmaz.")}
+
+
+def _origin_html(res: dict) -> str:
+    """Alarm teshisi: alarm fiyat hareketinden mi turuyor?"""
+    h = ""
+    for o in res.get("origin", []):
+        lab, cls, txt = ORIGIN[o["verdict"]]
+        h += (f'<h3>Alarmın kaynağı: {E(o["event_type"])} <span class="pill {cls}">{lab}</span></h3>'
+              f"<p>{txt}</p>")
+        rows = [[{0: "Alarmın çaldığı bar", -1: "Bir önceki bar", -2: "İki önceki bar"}[x["lag"]], x["n"],
+                 _num(x["auc"], 3), "–" if not x["ci"] else f'{_num(x["ci"][0], 3)} – {_num(x["ci"][1], 3)}',
+                 "–" if x["top5_share"] is None else _pct(x["top5_share"]),
+                 "–" if x["comparable_share"] is None else _pct(x["comparable_share"])] for x in o["lags"]]
+        if o["verdict"] != "not_run":
+            h += (_table(["Bakılan bar", "Alarm", "AUC", "%95 aralık", "En hareketli %5'te çalan", "Benzeri bulunan"],
+                         rows, (1, 2, 3, 4, 5))
+                  + f'<p class="mut">Ölçü: barın fiyat aralığı bölü önceki {o["lookback_bars"]} barın ortalama aralığı. '
+                    "AUC, rastgele bir alarm barının rastgele bir alarmsız bardan daha hareketli olma olasılığıdır: "
+                    "0,5 bağ yok, 1 alarm hep en hareketli barlarda demektir; 0,60 üstü \"türüyor\" sayılır. "
+                    "\"Benzeri bulunan\", alarmsız barların en hareketli yüzde 1'inin altında kalan alarmların payıdır. "
+                    "Teşhis yalnızca alarmın çaldığı bara ve öncesine bakar; hipotezin ölçtüğü sonraki pencereye bakmaz.</p>")
+    return h
+
+
 def _gate_html(res: dict) -> str:
     g = res.get("gate")
     if not g:
@@ -340,6 +377,7 @@ def render(res: dict) -> str:
     if ev:
         rows0.insert(3, ["Yön bilgisi olan olay", f'{sq0.get("with_direction", 0)} / {sq0["rows_valid"]}'])
     p.append(_table(["Alan", "Değer"], rows0))
+    p.append(_origin_html(res))
     p.append("<h3>Bu sinyal için sınanan iddialar</h3><ul>" + "".join(
         f'<li><b>{E(h["id"])}:</b> {E(h.get("text") or TARGET[h["target"]])}'
         f' <span class="mut">(ölçü: {E(TARGET[h["target"]])}; ana ufuk {h["primary"]} bar; yön {DIR[h["direction"]]})</span></li>'

@@ -390,3 +390,66 @@ def event_effects(grid: Grid, ev: pd.DataFrame, target: str, k: int, plan: dict)
         rows_out.append((eff, reason, n_ctl, day))
     out = pd.DataFrame(rows_out, columns=["effect", "reason", "n_controls", "day"], index=ev.index)
     return out
+
+
+ORIGIN_LAGS = (0, -1, -2)
+ORIGIN_HIGH, ORIGIN_LOW = 0.60, 0.55
+
+
+def alarm_origin(grid: Grid, ev: pd.DataFrame, plan: dict, rng) -> dict:
+    """Alarm teshisi: alarm, fiyatin o andaki hareketinden ne olcude tahmin edilebiliyor?
+
+    Olcu: alarmin caldigi barin (ve bir, iki onceki barin) fiyat araligi / onceki barlarin ortalama
+    araligi. Her alarm icin bu oranin, ayni hisselerin alarm olmayan butun barlari icindeki yuzdelik
+    sirasi alinir; ortalamasi AUC'dir (0,5 = alarm fiyat hareketinden bagimsiz, 1 = alarm her zaman
+    en hareketli barlarda). Yalnizca alarm aninda ve oncesinde bilinen fiyatlara bakar; alarm
+    sonrasi sonuclara bakmaz, bu yuzden hipotez testini etkilemez.
+    """
+    from .stats import cluster_boot_t
+    out = {"feature": "range_ratio", "lookback_bars": plan["control"]["trigger_lookback_bars"],
+           "lags": [], "verdict": "not_run", "best_lag": None}
+    okev = ev[ev["reason"] == ""]
+    if grid.p.daily or len(okev) < 20:
+        return out
+    s, row, ca = (okev[c].to_numpy(int) for c in ("s", "row", "ca"))
+    day = okev["day"].to_numpy()
+    syms = np.unique(s)
+    pool = np.array(grid.ratio[syms], float)
+    pos = np.searchsorted(syms, s)
+    inf = plan["inference"]
+    best = None
+    for lag in ORIGIN_LAGS:
+        c = ca + lag
+        ok = c >= 0
+        v = np.full(len(s), np.nan)
+        v[ok] = grid.ratio[s[ok], row[ok], c[ok]]
+        ok &= np.isfinite(v)
+        mask = np.isfinite(pool)
+        mask[pos[ok], row[ok], c[ok]] = False               # alarmlarin kendi barlari havuzdan cikar
+        ref = np.sort(pool[mask])
+        if ok.sum() < 20 or len(ref) < 100:
+            out["lags"].append({"lag": lag, "n": int(ok.sum()), "auc": None, "ci": None, "p_high": None,
+                                "top5_share": None, "comparable_share": None})
+            continue
+        lo = np.searchsorted(ref, v[ok], "left")
+        hi = np.searchsorted(ref, v[ok], "right")
+        u = (lo + hi) / 2 / len(ref)
+        r = cluster_boot_t(u - ORIGIN_HIGH, day[ok], n_resamples=inf["n_resamples"], block_days=inf["block_days"],
+                           rng=rng, direction="positive")
+        ci = [r["ci"][0] + ORIGIN_HIGH, r["ci"][1] + ORIGIN_HIGH] if r["ci"] else None
+        row_ = {"lag": lag, "n": int(ok.sum()), "auc": float(u.mean()), "ci": ci, "p_high": r["p"],
+                "top5_share": float((u >= 0.95).mean()), "comparable_share": float((u < 0.99).mean())}
+        out["lags"].append(row_)
+        if best is None or row_["auc"] > best["auc"]:
+            best = row_
+    if best is None:
+        return out
+    out["best_lag"] = best["lag"]
+    m = len([x for x in out["lags"] if x["auc"] is not None])
+    if any(x["p_high"] is not None and x["p_high"] * m <= 0.05 for x in out["lags"]):
+        out["verdict"] = "price_derived"
+    elif best["auc"] < ORIGIN_LOW:
+        out["verdict"] = "not_detected"
+    else:
+        out["verdict"] = "unclear"
+    return out
