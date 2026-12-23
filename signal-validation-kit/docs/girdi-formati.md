@@ -79,6 +79,27 @@ timestamp,symbol,event_type,direction,event_id
 
 Plan veriyi görmeden yazılır ve `svk lock` ile kilitlenir. Bilinmeyen alan hata sayılır.
 
+Kilit neyi sabitler: kilit dosyası planı yazıldığı gibi (`plan`, özeti `plan_sha256`) ve
+varsayılanları doldurulmuş haliyle (`effective_plan`, özeti `effective_sha256`) taşır; ayrıca
+oluşturulduğu yöntem sürümünü (`method_version`) yazar. İkisi de kayıt defterine işlenir. Hesap
+her zaman `effective_plan` ile yapılır. Yazılım güncellenip varsayılanlar değişse de kilitli bir
+planın parametreleri ve yöntemi değişmez.
+
+- Kilitten sonra yazılıma eklenen bir plan alanı, o kilitte "alan yokkenki davranış" değeriyle
+  dolar (`contracts.LEGACY_DEFAULTS`), güncel varsayılanla değil.
+- 23 Aralık'tan önce oluşturulmuş kilitlerde bu alanlar yoktur (kilit biçimi 1). Bu kilitler
+  değiştirilmez ve yeniden kilitlenmeleri gerekmez; `2026-12-23.2` sürümünün davranışıyla,
+  yani olaylarda `bootstrap_t` ile çalışırlar. Rapor bunu "Yöntem sürümü" satırında söyler.
+  Yeni yöntemi kullanmak için plan yeni bir `plan_id` ile yeniden kilitlenir.
+- Yazılımın yeniden üretemediği bir yöntem sürümüyle oluşturulmuş kilit çalıştırılmaz
+  (çıkış kodu 2, `LOCK_METHOD_UNSUPPORTED`); sessizce başka yöntemle hesaplanmaz.
+- Yöntem denetimi dosyası plan özetine ek olarak etkin plan özetine de bağlıdır: aynı planın
+  başka yöntemle kilitlenmiş halinin denetimi kabul edilmez.
+
+Raporun "Kilitli plan" tablosundaki "Çıkarım (kullanılan yöntem)" satırı plan alanından değil,
+sonuç kayıtlarından yazılır: her hipotez, plasebo testleri ve alarm teşhisi için gerçekten
+kullanılan yöntem ayrı ayrı gösterilir (sonuç dosyasında her satırın `method` alanı).
+
 | Alan | Zorunlu | Açıklama |
 |---|---|---|
 | `schema_version` | evet | `0.1-taslak` |

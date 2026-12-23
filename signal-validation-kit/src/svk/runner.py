@@ -39,7 +39,7 @@ def _event_placebos(grid, ev, h, plan) -> list[dict]:
         ok = (eff["reason"] == "") if eff is not None else None
         r = event_test(eff, ok, inf, rng_for(inf["seed"], f"placebo|{h['id']}|{name}"),
                        "two_sided") if eff is not None else {"n": 0, "p": None, "effect": None}
-        rows.append({"hypothesis": h["id"], "kind": name, "horizon": k, "n": r["n"],
+        rows.append({"hypothesis": h["id"], "kind": name, "horizon": k, "n": r["n"], "method": inf["event_method"],
                      "effect": r["effect"], "p": r["p"],
                      "tested": r["p"] is not None and r["n"] >= g["placebo_min_events"]})
     adj = holm([r["p"] if r["tested"] else None for r in rows])
@@ -69,7 +69,7 @@ def _fpr_check(code, label, k, reps, alpha, min_reps):
             "criterion": r["criterion"], "statistical": r["statistical"]}
 
 
-def check_audit(audit: dict, plan_sha256: str, meta: dict) -> None:
+def check_audit(audit: dict, plan_sha256: str, meta: dict, effective_sha256: str | None = None) -> None:
     """Yontem denetimi dosyasinin bu calistirmaya ait oldugunu dogrular; degilse InputError.
 
     Denetim, uretildigi kilitli plana ve yontem surumune baglidir. Kendi veride yapilan
@@ -84,6 +84,9 @@ def check_audit(audit: dict, plan_sha256: str, meta: dict) -> None:
     if b.get("plan_sha256") != plan_sha256:
         raise InputError("AUDIT_PLAN_MISMATCH", "yontem denetimi baska bir plan icin uretilmis "
                                                 f"(denetim: {b.get('plan_id')})")
+    if effective_sha256 is not None and b.get("effective_sha256") != effective_sha256:
+        raise InputError("AUDIT_PLAN_MISMATCH", "yontem denetimi ayni planin baska parametre ya da yontemle "
+                                                "kilitlenmis hali icin uretilmis; svk audit ile yeniden uretin")
     if b.get("method_version") != METHOD_VERSION or b.get("schema_version") != SCHEMA_VERSION:
         raise InputError("AUDIT_VERSION_MISMATCH", "yontem denetimi baska bir yontem surumuyle uretilmis; "
                                                    "svk audit ile yeniden uretin")
@@ -218,6 +221,7 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placeb
                         # guvenilir bir test kurulamaz. Alarm rakibi gecmis sayilmaz.
                         res.update(p=1.0, t=None, se=None, ci=None)
                     members.append(_member(h, k, res, {
+                        "method": "bootstrap_diff",
                         "unit": "getiri" if "car" in h["target"] else "bar oynakligi",
                         "excluded": dict(Counter(eff.loc[~ok, "reason"])), "n_in": len(eff),
                         "mean_controls": float(eff.loc[ok, "n_controls"].mean()) if ok.any() else None,
@@ -231,6 +235,7 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placeb
                 res = event_test(eff, ok, inf, rng_for(inf["seed"], f"{h['id']}|{k}"), h["direction"])
                 excl = dict(Counter(eff.loc[~ok, "reason"]))
                 members.append(_member(h, k, res, {"unit": "getiri" if "car" in h["target"] else "bar oynakligi",
+                                                   "method": inf["event_method"],
                                                    "excluded": excl, "n_in": len(eff),
                                                    "mean_controls": float(eff.loc[ok, "n_controls"].mean()) if ok.any() and "control" in h["target"] else None}))
     else:
@@ -270,6 +275,7 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placeb
                     res["hac_lag"] = lag
                     res["mean_names"] = float(good["n"].mean())
                 members.append(_member(h, k, res, {"unit": "IC" if col == "ic" else "getiri",
+                                                   "method": inf["score_method"],
                                                    "excluded": dict(Counter(g.loc[g["status"] != "", "status"])),
                                                    "n_in": len(g)}))
     # --- kararlar: asgari ornek kapisi, sonra aile icinde Holm ----------------------------------
@@ -340,7 +346,8 @@ def run(*, lock_path=None, plan_path=None, signals, prices, exploratory: bool = 
     import json
 
     from .contracts import validate_plan
-    meta = {"svk_version": __version__, "schema_version": SCHEMA_VERSION,
+    from . import METHOD_VERSION
+    meta = {"svk_version": __version__, "schema_version": SCHEMA_VERSION, "method_version": METHOD_VERSION,
             "python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__,
             "data_label": "SENTETİK" if synthetic else "GERÇEK",
             "signals_sha256": sha256_file(signals), "prices_sha256": sha256_file(prices),
@@ -359,7 +366,8 @@ def run(*, lock_path=None, plan_path=None, signals, prices, exploratory: bool = 
                     "lock": {"state": "blocked", "code": e.code, "message": str(e), **e.detail}}
     if audit is not None:
         raw = json.loads(Path(plan_path).read_text(encoding="utf-8")) if exploratory else None
-        check_audit(audit, plan_hash(raw) if exploratory else lock["plan_sha256"], meta)
+        check_audit(audit, plan_hash(raw) if exploratory else lock["plan_sha256"], meta,
+                    plan_hash(plan) if exploratory else lock["effective_sha256"])
     panel, pq = load_prices(prices, plan, calendar)
     sig, sq = load_signals(signals, plan)
     res = analyze(plan, panel, sig)

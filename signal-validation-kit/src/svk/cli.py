@@ -109,7 +109,8 @@ def bind_audit(audit: dict, info: dict, plan: dict, *, signals=None, prices=None
     from .lock import sha256_file
     audit["binding"] = {"plan_id": info["plan_id"], "plan_sha256": info["plan_sha256"],
                         "signal_kind": plan["signal_kind"], "svk_version": __version__,
-                        "method_version": METHOD_VERSION, "schema_version": SCHEMA_VERSION}
+                        "method_version": METHOD_VERSION, "schema_version": SCHEMA_VERSION,
+                        "effective_sha256": info["effective_sha256"]}
     if "data_placebo" in audit:
         audit["data_placebo"]["binding"] = {
             "signals_sha256": sha256_file(signals), "prices_sha256": sha256_file(prices),

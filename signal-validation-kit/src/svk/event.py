@@ -414,7 +414,7 @@ def alarm_origin(grid: Grid, ev: pd.DataFrame, plan: dict, rng) -> dict:
     sonrasi sonuclara bakmaz, bu yuzden hipotez testini etkilemez.
     """
     from .stats import cluster_boot_t
-    out = {"feature": "range_ratio", "lookback_bars": plan["control"]["trigger_lookback_bars"],
+    out = {"method": "bootstrap_t", "feature": "range_ratio", "lookback_bars": plan["control"]["trigger_lookback_bars"],
            "lags": [], "verdict": "not_run", "best_lag": None}
     okev = ev[ev["reason"] == ""]
     if grid.p.daily or len(okev) < 20:

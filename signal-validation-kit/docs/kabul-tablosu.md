@@ -180,6 +180,21 @@ oranlar 0/1.000 ve 0/2.400). (4) Günlük barlı olay planlarında alarm teşhis
 karar en fazla koşulludur. (5) 01a satırındaki güç sayıları eski yöntemle ölçülmüştür; güncel
 değerler bu bölümdeki tablodadır.
 
+## 23 Aralık: kilitte yöntem sabitleme ve raporda kullanılan yöntem
+
+İki bulgu önce yeniden üretildi, ikisi de doğruydu.
+
+| Bulgu | Düzeltmeden önce | Düzeltme | Kanıt |
+|---|---|---|---|
+| Kilit varsayılanları ve yöntem sürümünü sabitlemiyor | 23 Aralık sabahı oluşturulmuş bir kilit, aynı gün yazılım güncellenince sessizce yeni çıkarım yöntemiyle hesaplandı | Yeni kilit etkin planı (varsayılanlarla) ve yöntem sürümünü taşır, defter ikisini de kaydeder. Eski kilitler dosyaya dokunulmadan, oluşturuldukları dönemin yöntemiyle çalışır. Desteklenmeyen sürüm reddedilir. Denetim dosyası etkin plan özetine de bağlıdır | `tests/test_lock_pinning.py` (8 test); eski kilitle çalıştırma, değişiklik öncesi sonuçla birebir aynı p, etki ve standart hatayı verdi |
+| Yarış raporunda yanlış yöntem açıklaması | Yarış hipotezi fark testiyle sınanırken rapor "kontrol katkılı" yazıyordu | Rapor satırı sonuç kayıtlarından yazılır: hipotez başına, plasebo ve alarm teşhisi için ayrı | `tests/test_lock_pinning.py::test_report_names_*` (3 durum), `::test_mixed_plan_*` |
+
+Sınır: sabitlenmeden önceki kilitlerde hangi yazılım sürümünün kullanıldığı kayıtlı değildir;
+hepsi son sabitlenmemiş sürümün (`2026-12-23.2`) davranışıyla çalıştırılır. O tarihe kadar olay
+çıkarımı hiç değişmediği için olay planlarında bu birebir doğrudur. Bundan sonraki her yöntem
+değişikliği, eski davranışı koruyan bir plan parametresi olarak eklenmelidir; kural kodda yorum
+ve testle belgelidir, ama uyulması geliştiriciye bağlıdır.
+
 ## Henüz yapılmayanlar
 
 Gerçek Quantex verisiyle tekrar (madde 02), kurum devri (madde 06), Claude masaüstü ile MCP

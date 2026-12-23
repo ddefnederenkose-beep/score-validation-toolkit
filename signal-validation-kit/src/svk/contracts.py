@@ -54,7 +54,15 @@ def _req(d: dict, key: str, where: str):
     return d[key]
 
 
-def validate_plan(plan: dict) -> dict:
+# Sonradan eklenen plan alanlari icin, alan yokken gecerli olan davranisi veren deger. Kilitli
+# bir planda alan eksikse (kilit, alan eklenmeden once olusturulmussa) guncel varsayilan degil
+# bu deger kullanilir; boylece yazilim guncellenince eski kilidin hesabi degismez.
+LEGACY_DEFAULTS = {
+    ("inference", "event_method"): "bootstrap_t",      # 2026-12-23.3 ile eklendi
+}
+
+
+def validate_plan(plan: dict, *, legacy: bool = False) -> dict:
     """Plani dogrular ve varsayilanlari doldurulmus bir kopyasini dondurur."""
     if not isinstance(plan, dict):
         raise PlanError("plan bir JSON nesnesi olmali")
@@ -80,6 +88,8 @@ def validate_plan(plan: dict) -> dict:
             raise PlanError(f"session.{k} SS:DD olmali")
     for k, dflt in DEFAULTS.items():
         merged = dict(dflt)
+        if legacy:
+            merged.update({key: v for (sec, key), v in LEGACY_DEFAULTS.items() if sec == k})
         given = p.get(k) or {}
         bad = set(given) - set(dflt)
         if bad:

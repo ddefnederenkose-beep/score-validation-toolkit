@@ -426,15 +426,47 @@ def _origin_html(res: dict) -> str:
     return h
 
 
-def _inference_line(plan) -> str:
-    inf = plan["inference"]
+METHOD_LABEL = {
+    "control_attribution": "kontrol katkılı gün kümesi testi (kontrol pencerelerinin gürültüsü kendi günlerine "
+                           "yazılır; p değeri t dağılımı ile işaret çevirmeli wild bootstrap sonucunun büyüğüdür)",
+    "bootstrap_t": "gün kümeli bootstrap-t",
+    "bootstrap_diff": "iki olay kümesinin farkı için gün kümeli bootstrap-t (alarm ve rakip kural aynı günlerle "
+                      "birlikte yeniden örneklenir)",
+    "symbol_permutation": "hisseler arası permütasyon testi (skor geçmişi hisseler arasında yer değiştirir)",
+    "newey_west": "Newey-West standart hatalı t testi",
+}
+
+
+def _inference_line(res: dict) -> str:
+    """Her hipotez icin gercekten kullanilan yontem; plan alanindan degil, sonuc kayitlarindan."""
+    plan, inf = res["plan"], res["plan"]["inference"]
+    used: dict[str, list[str]] = {}
+    for m in res.get("members", []):
+        hs = used.setdefault(m.get("method", "?"), [])
+        if m["hypothesis"] not in hs:
+            hs.append(m["hypothesis"])
+    lines = [f'<b>{E(", ".join(hs))}:</b> {E(METHOD_LABEL.get(k, k))}' for k, hs in used.items()]
+    pk = sorted({r.get("method") for r in res.get("placebo") or [] if r.get("method")})
+    if pk:
+        lines.append("<b>Plasebo testleri:</b> " + E("; ".join(METHOD_LABEL.get(k, k) for k in pk)))
+    ok = sorted({o.get("method") for o in res.get("origin") or [] if o.get("method") and o.get("verdict") != "not_run"})
+    if ok:
+        lines.append("<b>Alarm teşhisi:</b> " + E("; ".join(METHOD_LABEL.get(k, k) for k in ok)))
     tail = f'{inf["n_resamples"]} yeniden örnekleme, tohum {inf["seed"]}'
-    if plan["signal_kind"] != "event":
-        return f'{inf["score_method"]}, {tail}'
-    if inf["event_method"] == "bootstrap_t":
-        return f'gün kümeli bootstrap-t (eski yöntem), blok {inf["block_days"]} gün, {tail}'
-    return ("kontrol katkılı gün kümesi testi: kontrol pencerelerinin gürültüsü kendi günlerine yazılır; "
-            f"p değeri t dağılımı ile işaret çevirmeli wild bootstrap sonucunun büyüğüdür, {tail}")
+    if any(k in ("bootstrap_t", "bootstrap_diff") for k in list(used) + pk + ok):
+        tail += f', blok {inf["block_days"]} gün'
+    return _Raw("<br>".join(lines + [E(tail)]))
+
+
+def _method_version_line(res: dict) -> str:
+    lock, run_v = res["lock"], res["meta"].get("method_version", "–")
+    lv = lock.get("method_version")
+    if lv is None:
+        return f"{run_v} (kilitsiz çalıştırma)"
+    if lock.get("lock_format") == 1:
+        return (f"kilit: {lv} sayılır (kilit, yöntem sürümü sabitlenmeden önce oluşturuldu ve o sürümün "
+                f"davranışıyla çalıştırıldı); çalıştıran yazılım: {run_v}")
+    return f"kilit: {lv}; çalıştıran yazılım: {run_v}" + ("" if lv == run_v else " (kilitteki parametrelerle)")
 
 
 def _gate_html(res: dict) -> str:
@@ -538,7 +570,9 @@ def render(res: dict) -> str:
         ["Bar süresi", bar], ["Seans", f'{plan["session"]["open"]}–{plan["session"]["close"]} ({plan["timezone"]})'],
         ["Giriş kuralı", f'{plan["entry"]["rule"]}, gecikme {plan["entry"]["delay_seconds"]} sn'],
         ["Referans endeks", plan.get("benchmark_symbol", "–")],
-        ["Çıkarım", _inference_line(plan)],
+        ["Etkin plan özeti (varsayılanlarla)", _Raw(f'<code>{E(str(lock.get("effective_sha256", "–")))}</code>')],
+        ["Yöntem sürümü", _method_version_line(res)],
+        ["Çıkarım (kullanılan yöntem)", _inference_line(res)],
         ["Kontrol eşleştirmesi", f'{plan["control"]["match"]}, geriye {plan["control"]["lookback_days"]} gün, en az {plan["control"]["min_controls"]} pencere'],
     ]))
     p.append(_table(["Kimlik", "Hedef", "Ufuklar (bar)", "Ana ufuk", "Yön", "Aile", "Asgari gün / olay"],
