@@ -2,7 +2,8 @@
 
 1. Yeni kilit etkin plani (varsayilanlar doldurulmus) ve yontem surumunu tasir. Yazilimin
    varsayilanlari sonradan degisse de kilitli planin hesabi degismez.
-2. Sabitleme oncesi (bicim 1) kilitler degistirilmeden calisir ve o zamanki yontemi kullanir.
+2. Sabitleme oncesi (bicim 1) kilitler degistirilmez. Hangi yontemle kullanildiklari kilitten
+   belirlenemiyorsa varsayim yapilmaz: acik beyan olmadan calistirilmaz.
 3. Rapor, her hipotez icin plandaki alani degil gercekten kullanilan yontemi yazar.
 """
 
@@ -12,9 +13,10 @@ import re
 
 import pytest
 
-from svk import LEGACY_METHOD_VERSION, METHOD_VERSION, SUPPORTED_LOCK_METHODS, contracts
+from svk import METHOD_VERSION, SUPPORTED_LOCK_METHODS, contracts
 from svk.cli import DEMO_PLANS, main
-from svk.lock import LockError, canonical, create_lock, load_lock, plan_hash, sha256_bytes
+from svk.lock import (LockError, canonical, create_lock, declaration_path, declare_method, load_lock, plan_hash,
+                      sha256_bytes, undetermined_fields)
 from svk.report import METHOD_LABEL
 
 
@@ -104,41 +106,144 @@ def test_field_added_after_locking_gets_its_legacy_value_not_the_new_default(tmp
         assert key in contracts.DEFAULTS[sec]
 
 
-def test_old_format_lock_runs_unchanged_with_the_method_of_its_time(tmp_path, capsys):
+# Ornek anomali verisi (svk demo --case anomaly, tohumlu ve tekrarlanabilir) icin iki eski surumun
+# urettigi duzeltilmis p degerleri (ufuk 3, 6, 12). Kaynak: ea7997e ve 7e565b2 ile alinan ciktilar.
+GOLDEN_P_ADJ = {"bootstrap_t": [0.003, 0.003, 0.003],            # ea7997e ve oncesi
+                "control_attribution": [0.003, 0.003, 0.008]}    # 7e565b2
+
+
+def test_old_format_lock_without_recorded_method_is_not_run_on_an_assumption(tmp_path, capsys):
+    """Regresyon: 7e565b2 ile olusturulan kilit cb67ec1'de sessizce bootstrap_t ile hesaplaniyor,
+    12 barlik duzeltilmis p 0,008'den 0,003'e degisiyordu. Artik varsayim yok."""
     out, lock = _demo(tmp_path, "anomaly", capsys)
     raw = _as_format1(lock)
-    ledger = (lock.parent / "ledger.jsonl").read_bytes()
-    plan, info = load_lock(lock)
-    assert info["lock_format"] == 1 and info["method_version"] == LEGACY_METHOD_VERSION
-    assert plan["inference"]["event_method"] == "bootstrap_t"
-    code, _, res = _run(out, lock, "events.csv", capsys, name="eski")
-    assert code == 0 and all(m["method"] == "bootstrap_t" and "p_wild" not in m for m in res["members"])
-    assert lock.read_bytes() == raw and (lock.parent / "ledger.jsonl").read_bytes() == ledger   # kilit degismedi
-    assert create_lock(out / "plan.json", lock.parent) == lock and lock.read_bytes() == raw     # yeniden kilitleme de degistirmez
-    html = (out / "eski.html").read_text(encoding="utf-8")
-    assert f"kilit: {LEGACY_METHOD_VERSION} sayılır" in html and "kontrol katkılı gün kümesi testi" not in html
-    # ayni plan eski yontem acikca yazilarak kilitlenirse ayni sonuc
-    p2 = json.loads((out / "plan.json").read_text(encoding="utf-8"))
-    p2.update(plan_id="acik-eski-yontem", inference={"event_method": "bootstrap_t"})
-    (out / "p2.json").write_text(json.dumps(p2, ensure_ascii=False), encoding="utf-8")
-    assert main(["lock", "--plan", str(out / "p2.json"), "--out", str(out / "locks2")]) == 0
+    assert undetermined_fields(json.loads(raw)["plan"]) == ["event_method"]
+    with pytest.raises(LockError) as e:
+        load_lock(lock)
+    assert e.value.code == "LOCK_METHOD_AMBIGUOUS" and e.value.detail["undetermined"] == ["event_method"]
+    code, io, res = _run(out, lock, "events.csv", capsys, name="belirsiz")
+    assert code == 2 and "LOCK_METHOD_AMBIGUOUS" in io.err
+    assert res["decision"] == "blocked" and "members" not in res            # hicbir sayi uretilmedi
+    html = (out / "belirsiz.html").read_text(encoding="utf-8")
+    assert "LOCK_METHOD_AMBIGUOUS" in html and "bootstrap_t" in html and "control_attribution" in html
+    assert main(["audit", "--lock", str(lock), "--out", str(out / "a.json"), "--reps", "2", "--no-power"]) == 2
+    assert "LOCK_METHOD_AMBIGUOUS" in capsys.readouterr().err and not (out / "a.json").exists()
+    assert lock.read_bytes() == raw
+
+
+@pytest.mark.parametrize("method", ["control_attribution", "bootstrap_t"])
+def test_declared_method_reproduces_the_results_of_the_version_that_used_it(tmp_path, capsys, method):
+    out, lock = _demo(tmp_path, "anomaly", capsys)
+    code, _, pinned = _run(out, lock, "events.csv", capsys, name="bicim2")    # bicim 2, guncel yontem
+    raw = _as_format1(lock)
+    assert main(["declare-method", "--lock", str(lock), "--event-method", method, "--by", "test"]) == 0
     capsys.readouterr()
-    code, _, res2 = _run(out, out / "locks2" / "acik-eski-yontem.lock", "events.csv", capsys, name="acik")
-    assert [(m["effect"], m["se"], m["p"]) for m in res["members"]] == [(m["effect"], m["se"], m["p"]) for m in res2["members"]]
+    assert lock.read_bytes() == raw                                           # kilit degismedi
+    rows = [json.loads(x) for x in (lock.parent / "ledger.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert rows[-1]["type"] == "method_declaration" and rows[-1]["declared"] == {"event_method": method}
+    plan, info = load_lock(lock)
+    assert info["lock_format"] == 1 and info["method_version"] is None and info["method_basis"] == "declared"
+    assert plan["inference"]["event_method"] == method
+    code, _, res = _run(out, lock, "events.csv", capsys, name="beyan")
+    assert code == 0 and [m["method"] for m in res["members"]] == [method] * 3
+    assert [m["p_adj"] for m in res["members"]] == GOLDEN_P_ADJ[method]       # eski surumun sonucu
+    if method == "control_attribution":
+        assert [(m["effect"], m["se"], m["p"]) for m in res["members"]] == [(m["effect"], m["se"], m["p"]) for m in pinned["members"]]
+        assert info["effective_sha256"] == pinned["lock"]["effective_sha256"]
+    else:
+        assert info["effective_sha256"] != pinned["lock"]["effective_sha256"]
+    html = (out / "beyan.html").read_text(encoding="utf-8")
+    assert "beyana göre alındı" in html and f"event_method = {method}" in html and "doğrulanamaz" in html
+    # beyan bir kez yapilir
+    other = "bootstrap_t" if method == "control_attribution" else "control_attribution"
+    assert main(["declare-method", "--lock", str(lock), "--event-method", other, "--by", "test"]) == 2
+    assert "DECLARATION_EXISTS" in capsys.readouterr().err
+    assert create_lock(out / "plan.json", lock.parent) == lock and lock.read_bytes() == raw
 
 
-def test_shipped_example_lock_of_21_december_still_loads_with_old_method():
+def test_declaration_is_bound_to_the_lock_and_the_ledger(tmp_path, capsys):
+    out, lock = _demo(tmp_path, "anomaly", capsys)
+    _as_format1(lock)
+    declare_method(lock, {"event_method": "bootstrap_t"}, "test")
+    p = declaration_path(lock)
+    d = json.loads(p.read_text(encoding="utf-8"))
+    d["declared"]["event_method"] = "control_attribution"                     # beyan sonradan degistirildi
+    p.write_text(json.dumps(d), encoding="utf-8")
+    with pytest.raises(LockError) as e:
+        load_lock(lock)
+    assert e.value.code == "DECLARATION_INVALID"
+    d["declared"] = {"event_method": "bootstrap_t"}
+    d["plan_sha256"] = "0" * 64                                               # baska kilidin beyani
+    p.write_text(json.dumps(d), encoding="utf-8")
+    with pytest.raises(LockError) as e:
+        load_lock(lock)
+    assert e.value.code == "DECLARATION_INVALID"
+
+
+def test_declaration_is_refused_where_it_is_not_needed_or_wrong(tmp_path, capsys):
+    out, lock = _demo(tmp_path, "anomaly", capsys)
+    with pytest.raises(LockError) as e:                                       # bicim 2: yontem kilitte
+        declare_method(lock, {"event_method": "bootstrap_t"}, "test")
+    assert e.value.code == "DECLARATION_NOT_NEEDED"
+    _as_format1(lock)
+    for bad in ({}, {"score_method": "newey_west"}, {"event_method": "hac"}):
+        with pytest.raises(LockError) as e:
+            declare_method(lock, bad, "test")
+        assert e.value.code == "DECLARATION_INVALID"
+    assert not declaration_path(lock).exists()
+
+
+def test_old_format_lock_runs_without_declaration_when_nothing_is_undetermined(tmp_path, capsys):
+    # (a) plan yontemi acikca yaziyor
+    out, _ = _demo(tmp_path, "anomaly", capsys)
+    p = json.loads((out / "plan.json").read_text(encoding="utf-8"))
+    p.update(plan_id="acik-yontem", inference={"event_method": "bootstrap_t"})
+    (out / "p2.json").write_text(json.dumps(p, ensure_ascii=False), encoding="utf-8")
+    assert main(["lock", "--plan", str(out / "p2.json"), "--out", str(out / "l2")]) == 0
+    capsys.readouterr()
+    lock = out / "l2" / "acik-yontem.lock"
+    raw = _as_format1(lock)
+    code, _, res = _run(out, lock, "events.csv", capsys, name="acik")
+    assert code == 0 and res["lock"]["method_basis"] == "plan" and lock.read_bytes() == raw
+    assert [m["p_adj"] for m in res["members"]] == GOLDEN_P_ADJ["bootstrap_t"]
+    # (b) yalniz yaris hipotezi: olay yontemi sonucu etkilemez
+    out, lock = _demo(tmp_path, "race", capsys)
+    _as_format1(lock)
+    code, _, res = _run(out, lock, "events.csv", capsys, name="yaris")
+    assert code == 0 and {m["method"] for m in res["members"]} == {"bootstrap_diff"}
+
+
+def test_old_format_score_lock_is_also_undetermined(tmp_path, capsys):
+    """Skor varsayilani da 21 Aralik'ta degisti (Newey-West -> permutasyon)."""
+    out, lock = _demo(tmp_path, "score", capsys)
+    _as_format1(lock)
+    with pytest.raises(LockError) as e:
+        load_lock(lock)
+    assert e.value.code == "LOCK_METHOD_AMBIGUOUS" and e.value.detail["undetermined"] == ["score_method"]
+    declare_method(lock, {"score_method": "newey_west"}, "test")
+    code, _, res = _run(out, lock, "scores.csv", capsys, name="nw")
+    assert code == 0 and {m["method"] for m in res["members"]} == {"newey_west"}
+
+
+def test_format1_lock_shipped_on_21_december_is_untouched_and_needs_a_declaration():
     from pathlib import Path
-    lock = Path(__file__).parent.parent / "examples" / "ornek-kilit.lock"
+    lock = Path(__file__).parent / "fixtures" / "kilit-bicim1-21-aralik.lock"
     before = lock.read_bytes()
     assert b"effective_plan" not in before
-    plan, info = load_lock(lock)
-    assert info["lock_format"] == 1 and plan["inference"]["event_method"] == "bootstrap_t"
-    assert lock.read_bytes() == before
+    with pytest.raises(LockError) as e:
+        load_lock(lock)
+    assert e.value.code == "LOCK_METHOD_AMBIGUOUS" and lock.read_bytes() == before
+    assert not declaration_path(lock).exists()
+
+
+def test_shipped_example_lock_is_in_the_pinned_format():
+    from pathlib import Path
+    plan, info = load_lock(Path(__file__).parent.parent / "examples" / "ornek-kilit.lock")
+    assert info["lock_format"] == 2 and info["method_version"] in SUPPORTED_LOCK_METHODS
 
 
 def test_lock_from_an_unsupported_method_version_is_blocked_not_silently_recomputed(tmp_path, capsys):
-    assert {LEGACY_METHOD_VERSION, METHOD_VERSION} <= SUPPORTED_LOCK_METHODS
+    assert METHOD_VERSION in SUPPORTED_LOCK_METHODS
     out, lock = _demo(tmp_path, "anomaly", capsys)
     d = json.loads(lock.read_text(encoding="utf-8"))
     d["method_version"] = "2031-01-01.1"
@@ -165,7 +270,7 @@ def test_edited_effective_plan_or_method_version_is_detected(tmp_path, capsys):
         load_lock(lock)
     assert e.value.code == "LOCK_NOT_IN_LEDGER"
     d = copy.deepcopy(orig)
-    d["method_version"] = LEGACY_METHOD_VERSION                       # surum degistirildi, defter tutmuyor
+    d["method_version"] = "2026-12-23.2"                              # surum degistirildi, defter tutmuyor
     lock.write_text(json.dumps(d), encoding="utf-8")
     with pytest.raises(LockError) as e:
         load_lock(lock)
@@ -191,7 +296,8 @@ def test_audit_of_the_same_plan_locked_with_another_method_is_rejected(tmp_path,
     (out / "a.json").write_text(json.dumps(a, ensure_ascii=False), encoding="utf-8")
     code, _, res = _run(out, lock, "events.csv", capsys, "--audit", str(out / "a.json"), name="yeni")
     assert code == 0 and res["decision"] == "confirmed"
-    _as_format1(lock)                                                 # ayni plan ozeti, eski yontem
+    _as_format1(lock)                                                 # ayni plan ozeti, eski bicim
+    declare_method(lock, {"event_method": "bootstrap_t"}, "test")     # baska yontem beyan edildi
     code, io, _ = _run(out, lock, "events.csv", capsys, "--audit", str(out / "a.json"), name="eski")
     assert code == 1 and "AUDIT_PLAN_MISMATCH" in io.err
 

@@ -186,14 +186,31 @@ değerler bu bölümdeki tablodadır.
 
 | Bulgu | Düzeltmeden önce | Düzeltme | Kanıt |
 |---|---|---|---|
-| Kilit varsayılanları ve yöntem sürümünü sabitlemiyor | 23 Aralık sabahı oluşturulmuş bir kilit, aynı gün yazılım güncellenince sessizce yeni çıkarım yöntemiyle hesaplandı | Yeni kilit etkin planı (varsayılanlarla) ve yöntem sürümünü taşır, defter ikisini de kaydeder. Eski kilitler dosyaya dokunulmadan, oluşturuldukları dönemin yöntemiyle çalışır. Desteklenmeyen sürüm reddedilir. Denetim dosyası etkin plan özetine de bağlıdır | `tests/test_lock_pinning.py` (8 test); eski kilitle çalıştırma, değişiklik öncesi sonuçla birebir aynı p, etki ve standart hatayı verdi |
+| Kilit varsayılanları ve yöntem sürümünü sabitlemiyor | 23 Aralık sabahı oluşturulmuş bir kilit, aynı gün yazılım güncellenince sessizce yeni çıkarım yöntemiyle hesaplandı | Yeni kilit etkin planı (varsayılanlarla) ve yöntem sürümünü taşır, defter ikisini de kaydeder. Eski kilitlere dokunulmaz (yöntemleri için aşağıdaki üçüncü bulguya bakın). Desteklenmeyen sürüm reddedilir. Denetim dosyası etkin plan özetine de bağlıdır | `tests/test_lock_pinning.py` |
 | Yarış raporunda yanlış yöntem açıklaması | Yarış hipotezi fark testiyle sınanırken rapor "kontrol katkılı" yazıyordu | Rapor satırı sonuç kayıtlarından yazılır: hipotez başına, plasebo ve alarm teşhisi için ayrı | `tests/test_lock_pinning.py::test_report_names_*` (3 durum), `::test_mixed_plan_*` |
 
-Sınır: sabitlenmeden önceki kilitlerde hangi yazılım sürümünün kullanıldığı kayıtlı değildir;
-hepsi son sabitlenmemiş sürümün (`2026-12-23.2`) davranışıyla çalıştırılır. O tarihe kadar olay
-çıkarımı hiç değişmediği için olay planlarında bu birebir doğrudur. Bundan sonraki her yöntem
-değişikliği, eski davranışı koruyan bir plan parametresi olarak eklenmelidir; kural kodda yorum
-ve testle belgelidir, ama uyulması geliştiriciye bağlıdır.
+Üçüncü bulgu (aynı akşam): ilk düzeltme, biçim 1 kilitlerin hepsini `bootstrap_t` sayıyordu.
+7e565b2 sürümüyle kullanılmış bir kilit o sürümde `control_attribution` ile hesaplanmıştı; aynı
+kilit ve veride 12 barlık düzeltilmiş p değeri 0,008'den 0,003'e değişiyordu. Yeniden üretildi,
+bulgu doğruydu: kilit yöntem sürümünü taşımadığı için hangisinin doğru olduğu kilitten
+belirlenemez, varsayım yanlıştı.
+
+| Koşul | Sonuç | Kanıt |
+|---|---|---|
+| Yöntemi belirlenemeyen eski kilit varsayımla çalışmaz | Analiz ve denetim çıkış 2 ile durur (`LOCK_METHOD_AMBIGUOUS`), sayı üretilmez, kilit dosyası değişmez | `tests/test_lock_pinning.py::test_old_format_lock_without_recorded_method_is_not_run_on_an_assumption` |
+| Beyan edilen yöntem o sürümün sonucunu verir | `control_attribution` beyanıyla düzeltilmiş p 0,003 / 0,003 / 0,008 (7e565b2 çıktısı); `bootstrap_t` beyanıyla 0,003 / 0,003 / 0,003 (ea7997e çıktısı) | `::test_declared_method_reproduces_the_results_of_the_version_that_used_it` (2 durum) |
+| Beyan kilide ve deftere bağlı, bir kez yapılır | Değiştirilmiş ya da başka kilide ait beyan reddedilir; ikinci beyan reddedilir | `::test_declaration_is_bound_*`, `::test_declaration_is_refused_*` |
+| Skor planları | Aynı belirsizlik orada da vardı (21 Aralık'ta Newey-West'ten permütasyona geçiş); aynı kural uygulanır | `::test_old_format_score_lock_is_also_undetermined` |
+| Belirsizlik yoksa beyan istenmez | Yöntemi planda yazan ya da yalnız yarış hipotezi içeren eski kilit doğrudan çalışır | `::test_old_format_lock_runs_without_declaration_when_nothing_is_undetermined` |
+
+Sınırlar: (1) Beyan, beyan edenin bildirimidir; kilitten doğrulanamaz ve rapor bunu yazar.
+(2) Sabitleme yalnız plan parametrelerini ve çıkarım yöntemini kapsar. Karar kapısının kuralları
+(koşullu ve güvenilmez kararlar) koddur; eski bir kilit bugünün daha sıkı karar kurallarıyla
+etiketlenir, p değerleri ise değişmez. (3) Bundan sonraki her yöntem değişikliği, eski davranışı
+koruyan bir plan parametresi olarak eklenmelidir; kural kodda yorum ve testle belgelidir, ama
+uyulması geliştiriciye bağlıdır. (4) `examples/ornek-kilit.lock` yeni biçimde yeniden üretildi;
+21 Aralık tarihli eski örnek kilit değiştirilmeden `tests/fixtures/` altında test verisi olarak
+duruyor.
 
 ## Henüz yapılmayanlar
 

@@ -460,12 +460,18 @@ def _inference_line(res: dict) -> str:
 
 def _method_version_line(res: dict) -> str:
     lock, run_v = res["lock"], res["meta"].get("method_version", "–")
-    lv = lock.get("method_version")
-    if lv is None:
+    fmt = lock.get("lock_format")
+    if fmt is None:
         return f"{run_v} (kilitsiz çalıştırma)"
-    if lock.get("lock_format") == 1:
-        return (f"kilit: {lv} sayılır (kilit, yöntem sürümü sabitlenmeden önce oluşturuldu ve o sürümün "
-                f"davranışıyla çalıştırıldı); çalıştıran yazılım: {run_v}")
+    if fmt == 1:
+        head = "Kilit yöntem sürümünü taşımıyor (23 Aralık 2026 öncesi kilit biçimi). "
+        if lock.get("method_basis") == "declared":
+            dec = ", ".join(f"{k} = {v}" for k, v in lock["declared"].items())
+            return (head + f"Kullanılan yöntem kilitten belirlenemediği için beyana göre alındı: {dec} "
+                    f'(beyan eden: {lock.get("declared_by") or "–"}, {lock.get("declared_at_utc") or "–"} UTC). '
+                    f"Bu beyan kilitten doğrulanamaz. Çalıştıran yazılım: {run_v}")
+        return head + f"Yöntem planda açıkça yazılı ya da plan bu seçimden etkilenmiyor. Çalıştıran yazılım: {run_v}"
+    lv = lock.get("method_version")
     return f"kilit: {lv}; çalıştıran yazılım: {run_v}" + ("" if lv == run_v else " (kilitteki parametrelerle)")
 
 
@@ -518,7 +524,9 @@ def render(res: dict) -> str:
         p.append(f'<div class="box bad"><b>{E(lock["message"])}</b> (kod: <code>{E(lock["code"])}</code>)<br>'
                  f'Kilitli plan kimliği: <code>{E(str(lock.get("old_id", "–")))}</code><br>'
                  f'Sunulan plan kimliği: <code>{E(str(lock.get("new_id", "–")))}</code><br>'
-                 'Değişiklik bilinçliyse yeni bir <code>plan_id</code> ile yeni kilit oluşturun. Eski kilit ve kaydı silinmez.</div>')
+                 + ('Kilit dosyası değiştirilmedi ve hiçbir sonuç hesaplanmadı.</div>'
+                    if lock["code"] in ("LOCK_METHOD_AMBIGUOUS", "LOCK_METHOD_UNSUPPORTED", "DECLARATION_INVALID") else
+                    'Değişiklik bilinçliyse yeni bir <code>plan_id</code> ile yeni kilit oluşturun. Eski kilit ve kaydı silinmez.</div>'))
         if lock.get("diff"):
             p.append("<h2>Değişen alanlar</h2>" + _table(
                 ["Alan", "Kilitli değer", "Yeni değer"],

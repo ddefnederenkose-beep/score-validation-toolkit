@@ -13,7 +13,7 @@ from pathlib import Path
 from . import SCHEMA_VERSION, __version__
 from .contracts import PlanError, validate_plan
 from .io import InputError
-from .lock import LockError, create_lock, load_lock
+from .lock import FORMAT1_CHOICES, LockError, create_lock, declare_method, load_lock
 
 DEMO_PLANS = {
     "anomaly": {
@@ -235,6 +235,16 @@ def cmd_verify(a) -> int:
     return 0
 
 
+def cmd_declare_method(a) -> int:
+    declared = {k: v for k, v in (("event_method", a.event_method), ("score_method", a.score_method)) if v}
+    p = declare_method(a.lock, declared, a.by)
+    plan, info = load_lock(a.lock)
+    print(f"beyan: {p}\n{info['plan_id']}: " + ", ".join(f"{k} = {v}" for k, v in declared.items())
+          + f"\netkin plan ozeti: {info['effective_sha256']}")
+    print("Kilit dosyasi degismedi. Beyan dosyasini ve ledger.jsonl dosyasini surum gecmisine ekleyin.")
+    return 0
+
+
 def cmd_run(a) -> int:
     from .runner import run
     audit = json.loads(Path(a.audit).read_text(encoding="utf-8")) if a.audit else None
@@ -322,6 +332,13 @@ def main(argv=None) -> int:
     s.add_argument("--lock", required=True)
     s.add_argument("--plan")
     s.set_defaults(fn=cmd_verify)
+    s = sub.add_parser("declare-method", help="23 Aralik oncesi bir kilidin hangi yontemle kullanildigini "
+                                              "kilide dokunmadan beyan eder (bir kez)")
+    s.add_argument("--lock", required=True)
+    s.add_argument("--event-method", choices=sorted(FORMAT1_CHOICES["event_method"]))
+    s.add_argument("--score-method", choices=sorted(FORMAT1_CHOICES["score_method"]))
+    s.add_argument("--by", required=True, help="beyan eden kisi")
+    s.set_defaults(fn=cmd_declare_method)
     s = sub.add_parser("run", help="analizi calistirir ve HTML rapor yazar")
     s.add_argument("--lock")
     s.add_argument("--plan")
