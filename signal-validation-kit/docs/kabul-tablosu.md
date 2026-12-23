@@ -212,6 +212,15 @@ uyulması geliştiriciye bağlıdır. (4) `examples/ornek-kilit.lock` yeni biçi
 21 Aralık tarihli eski örnek kilit değiştirilmeden `tests/fixtures/` altında test verisi olarak
 duruyor.
 
+Dördüncü bulgu (MCP önbelleği): `run_validation` önbellek anahtarı yalnız kilit dosyasının özetini
+taşıyordu. Beyan kilit dosyasını değiştirmediği için, beyandan önceki "engellendi" sonucu beyandan
+sonra da, beyanla alınmış "tamamlandı" sonucu beyan silinip değiştikten sonra da yeniden
+dönüyordu. İki yönde yeniden üretildi. Düzeltme: her çağrıda kilit, kayıt defteri ve beyan
+yeniden doğrulanır ve doğrulamanın sonucu (etkin plan özeti, beyan, ya da hata kodu) ile veri
+kümesinin sentetik bilgisi önbellek anahtarına girer. Veri yeterliliği aracının anahtarına da
+etkin plan özeti eklendi. Yeni özellik eklenmedi. Kanıt: `tests/test_mcp.py::test_cache_*`
+(6 durum; düzeltmeden önceki kodda altısı da kalır).
+
 ## Henüz yapılmayanlar
 
 Gerçek Quantex verisiyle tekrar (madde 02), kurum devri (madde 06), Claude masaüstü ile MCP

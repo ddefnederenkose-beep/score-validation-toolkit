@@ -196,3 +196,105 @@ def test_check_sufficiency_runs_in_background_and_caches(ws_dir, monkeypatch):
     assert do_sufficiency(ws, "demo-anomali", "demo-anomaly-v1") == done        # saklanan sonuc
     with pytest.raises(ToolRefusal):
         do_sufficiency(ws, "kacak", "demo-anomaly-v1")
+
+
+# ---------------------------------------------------------------- onbellek ve yontem beyani
+
+def _old_format_ws(tmp_path, with_ledger=True, synthetic=True):
+    """Yontem surumu tasimayan (bicim 1) kilitli bir calisma alani."""
+    from svk.cli import main
+    from svk.lock import canonical, sha256_bytes
+    out = tmp_path / "d"
+    assert main(["demo", "--case", "anomaly", "--out", str(out)]) == 0
+    lock = out / "locks" / "demo-anomaly-v1.lock"
+    d = json.loads(lock.read_text(encoding="utf-8"))
+    for k in ("lock_format", "method_version", "effective_sha256", "effective_plan"):
+        d.pop(k)
+    lock.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    ledger = lock.parent / "ledger.jsonl"
+    if with_ledger:
+        body = {k: d[k] for k in ("plan_id", "plan_sha256", "source_sha256", "locked_at_utc", "svk_version", "approver")}
+        body["prev"] = "0" * 64
+        body["entry_sha256"] = sha256_bytes(canonical(body))
+        ledger.write_text(json.dumps(body, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+    else:
+        ledger.unlink()
+    cfg = {"root": str(out), "runs_dir": "runs",
+           "datasets": {"a": {"signals": "events.csv", "prices": "bars.csv", "synthetic": synthetic}},
+           "locks": {"k": "locks/demo-anomaly-v1.lock"}}
+    path = tmp_path / "local.json"
+    path.write_text(json.dumps(cfg), encoding="utf-8")
+    return path, out, lock
+
+
+def test_cache_blocked_result_is_not_reused_after_method_is_declared(tmp_path, capsys):
+    """Yon 1: beyan yokken 'blocked'; beyan yapilinca ayni kilit dosyasiyla yeni calistirma."""
+    from svk.lock import declare_method
+    config, out, lock = _old_format_ws(tmp_path)
+    raw = lock.read_bytes()
+    ws = Workspace(config)
+    r1 = do_run(ws, "a", "k", wait=True)
+    assert r1["status"] == "blocked" and do_summary(ws, r1["run_id"])["error_code"] == "LOCK_METHOD_AMBIGUOUS"
+    assert do_run(ws, "a", "k", wait=True) == {"run_id": r1["run_id"], "status": "blocked", "reused": True}
+    declare_method(lock, {"event_method": "control_attribution"}, "test")
+    assert lock.read_bytes() == raw
+    r2 = do_run(ws, "a", "k", wait=True)
+    assert r2["run_id"] != r1["run_id"] and r2 == {"run_id": r2["run_id"], "status": "completed", "reused": False}
+    s = do_summary(ws, r2["run_id"])
+    assert s["decision"] != "blocked" and [h["p_adjusted"] for h in s["hypotheses"]] == [0.003, 0.003, 0.008]
+    assert do_run(ws, "a", "k", wait=True) == {"run_id": r2["run_id"], "status": "completed", "reused": True}
+    # yeni bir sunucu sureci de (bos bellek, ayni runs klasoru) ayni dogrulamayi yapar
+    assert do_run(Workspace(config), "a", "k", wait=True)["run_id"] == r2["run_id"]
+
+
+@pytest.mark.parametrize("change", ["removed", "replaced", "edited", "ledger_broken"])
+def test_cache_completed_result_is_not_reused_after_declaration_changes(tmp_path, capsys, change):
+    """Yon 2: beyanla 'completed'; beyan kalkar, degisir ya da defter bozulursa eski sonuc donmez."""
+    from svk.lock import declaration_path, declare_method
+    config, out, lock = _old_format_ws(tmp_path, with_ledger=change in ("edited", "ledger_broken"))
+    ws = Workspace(config)
+    declare_method(lock, {"event_method": "control_attribution"}, "test")
+    r1 = do_run(ws, "a", "k", wait=True)
+    assert r1["status"] == "completed"
+    assert [h["p_adjusted"] for h in do_summary(ws, r1["run_id"])["hypotheses"]] == [0.003, 0.003, 0.008]
+    p = declaration_path(lock)
+    if change == "removed":
+        p.unlink()
+        want, code = "blocked", "LOCK_METHOD_AMBIGUOUS"
+    elif change == "replaced":                       # defter yokken beyan baska yontemle yeniden yapildi
+        p.unlink()
+        declare_method(lock, {"event_method": "bootstrap_t"}, "test")
+        want, code = "completed", None
+    elif change == "edited":                         # beyan dosyasi elle degistirildi, defter tutmuyor
+        d = json.loads(p.read_text(encoding="utf-8"))
+        d["declared"]["event_method"] = "bootstrap_t"
+        p.write_text(json.dumps(d), encoding="utf-8")
+        want, code = "blocked", "DECLARATION_INVALID"
+    else:                                            # defter bozuldu
+        f = lock.parent / "ledger.jsonl"
+        f.write_text(f.read_text(encoding="utf-8").replace('"declared_by": "test"', '"declared_by": "baskasi"'),
+                     encoding="utf-8")
+        want, code = "blocked", "LEDGER_BROKEN"
+    r2 = do_run(ws, "a", "k", wait=True)
+    assert r2["run_id"] != r1["run_id"] and r2["status"] == want and r2["reused"] is False
+    s = do_summary(ws, r2["run_id"])
+    if code:
+        assert s["decision"] == "blocked" and s["error_code"] == code and "hypotheses" not in s
+    else:
+        assert [h["p_adjusted"] for h in s["hypotheses"]] == [0.003, 0.003, 0.003]      # yeni beyanin sonucu
+    assert do_run(ws, "a", "k", wait=True) == {"run_id": r2["run_id"], "status": want, "reused": True}
+
+
+def test_cache_key_includes_the_synthetic_label(tmp_path, capsys):
+    config, out, lock = _old_format_ws(tmp_path)
+    from svk.lock import declare_method
+    declare_method(lock, {"event_method": "control_attribution"}, "test")
+    r1 = do_run(Workspace(config), "a", "k", wait=True)
+    assert "SENTETİK" in (out / "runs" / r1["run_id"] / "report.html").read_text(encoding="utf-8")
+    cfg = json.loads(config.read_text(encoding="utf-8"))
+    cfg["datasets"]["a"]["synthetic"] = False
+    config.write_text(json.dumps(cfg), encoding="utf-8")
+    r2 = do_run(Workspace(config), "a", "k", wait=True)
+    assert r2["run_id"] != r1["run_id"] and r2["reused"] is False and r2["status"] == "completed"
+    html = (out / "runs" / r2["run_id"] / "report.html").read_text(encoding="utf-8")
+    assert "GERÇEK" in html and "SENTETİK VERİ" not in html

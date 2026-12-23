@@ -194,10 +194,11 @@ def do_sufficiency(ws: Workspace, dataset_id: str, lock_id: str, wait: bool = Fa
     import sys
     sig, px, lock, _, cal = ws.resolve(dataset_id, lock_id)
     try:
-        load_lock(lock)
+        _, info = load_lock(lock)
     except LockError as e:
         raise ToolRefusal(e.code) from None
-    key = {"what": "sufficiency", "lock": sha256_file(lock), "signals": sha256_file(sig),
+    key = {"what": "sufficiency", "lock": sha256_file(lock), "effective": info["effective_sha256"],
+           "signals": sha256_file(sig),
            "prices": sha256_file(px), "svk": __version__, "reps": SUFF_REPS}
     job = "s" + sha256_bytes(canonical(key))[:15]
     d = ws.run_dir(job)
@@ -302,12 +303,28 @@ def _run_in_child(lock: Path, sig: Path, px: Path, synthetic: bool, d: Path, max
     raise ToolRefusal(m.group(1) if m else ("INPUT_ERROR" if r.returncode == 1 else "INTERNAL_ERROR"))
 
 
+def _lock_state(lock: Path) -> dict:
+    """Kilidi, kayit defterini ve (varsa) yontem beyanini simdi dogrular ve sonucu onbellek
+    anahtarina girecek bicimde ozetler. Kilit dosyasi ayni kalsa da defter ya da beyan degisince
+    bu ozet degisir; boylece eski bir 'blocked' ya da 'completed' sonucu yeniden kullanilmaz."""
+    try:
+        _, info = load_lock(lock)
+    except LockError as e:
+        return {"ok": False, "error_code": e.code}
+    return {"ok": True, "effective_sha256": info["effective_sha256"], "lock_format": info["lock_format"],
+            "method_version": info.get("method_version"), "method_basis": info.get("method_basis"),
+            "declared": info.get("declared"), "declared_by": info.get("declared_by"),
+            "declared_at_utc": info.get("declared_at_utc"), "ledger": info["ledger"]}
+
+
 def do_run(ws: Workspace, dataset_id: str, lock_id: str, wait: bool = False) -> dict:
     from .runner import run
     sig, px, lock, synthetic, cal = ws.resolve(dataset_id, lock_id)
     audit = ws.audit_for(lock_id)
     from . import METHOD_VERSION
-    key = {"lock": sha256_file(lock), "signals": sha256_file(sig), "prices": sha256_file(px),
+    # onbellekten sonuc donmeden once kilit, defter ve yontem beyani her cagrida yeniden dogrulanir
+    key = {"lock": sha256_file(lock), "lock_state": _lock_state(lock), "synthetic": bool(synthetic),
+           "signals": sha256_file(sig), "prices": sha256_file(px),
            "svk": __version__, "method": METHOD_VERSION, **({"calendar": sha256_file(cal)} if cal else {}),
            **({"audit": sha256_file(audit)} if audit else {})}
     run_id = "r" + sha256_bytes(canonical(key))[:15]
