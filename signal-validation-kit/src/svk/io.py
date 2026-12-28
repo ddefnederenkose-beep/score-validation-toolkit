@@ -74,6 +74,8 @@ class Panel:
     last_bar_end: pd.Timestamp | None = None
     tz: str = "UTC"
     sidx: dict = field(default_factory=dict)
+    v: np.ndarray | None = None          # hacim; yalnizca hacim kosullu kiyas kurali kullanir
+    day_bars: np.ndarray | None = None   # gun ici: o gunun seansindaki bar sayisi (yarim gunlerde kisa)
 
     def __post_init__(self):
         self.sidx = {s: i for i, s in enumerate(self.symbols)}
@@ -81,6 +83,12 @@ class Panel:
     @property
     def daily(self) -> bool:
         return self.bar_minutes == 1440
+
+    def bars_on(self, row):
+        """Gun ici veride verilen gun(ler)in seansindaki bar sayisi."""
+        if self.day_bars is None or self.daily:
+            return np.full(np.shape(row), self.c.shape[2]) if np.ndim(row) else self.c.shape[2]
+        return self.day_bars[row]
 
     @property
     def bars_per_day(self) -> int:
@@ -90,24 +98,47 @@ class Panel:
         return col if self.daily else row
 
 
-def panel_from_arrays(symbols, days, plan, o, h, l, c) -> Panel:
+def panel_from_arrays(symbols, days, plan, o, h, l, c, v=None) -> Panel:
     """(sembol, gun, bar) dizilerinden Panel. Sentetik uretici dosyaya yazmadan bunu kullanir."""
     bm = plan["bar_minutes"]
     om, cm = _hm(plan["session"]["open"]), _hm(plan["session"]["close"])
     if bm == 1440:
         o, h, l, c = (np.ascontiguousarray(np.swapaxes(x, 1, 2)) for x in (o, h, l, c))
+        v = None if v is None else np.ascontiguousarray(np.swapaxes(v, 1, 2))
     days = np.asarray(days, dtype="datetime64[D]")
     end = pd.Timestamp(days[-1]).tz_localize(plan["timezone"]) + pd.Timedelta(minutes=cm)
-    return Panel(list(symbols), days, bm, om, cm, o, h, l, c, end, plan["timezone"])
+    return Panel(list(symbols), days, bm, om, cm, o, h, l, c, end, plan["timezone"], v=v)
 
 
-def load_calendar(path: str | Path) -> np.ndarray:
-    """Islem takvimi: ``date`` sutunlu CSV, her satir bir islem gunu."""
+def load_calendar(path: str | Path, with_close: bool = False):
+    """Islem takvimi: ``date`` sutunlu CSV, her satir bir islem gunu. Istege bagli ``close``
+    sutunu (SS:DD, yerel saat) o gunun seansinin erken bittigi saati verir (yarim gun); bos
+    birakilan gunlerde plandaki seans kapanisi gecerlidir.
+
+    ``with_close`` ise (gunler, {gun: kapanis dakikasi}) dondurur."""
     df = _read_csv(path, ["date"], "takvim")
     d = pd.to_datetime(df["date"].str.strip(), errors="coerce", format="ISO8601")
     if d.isna().any() or d.empty:
         raise InputError("BAD_CALENDAR", "takvim: okunamayan ya da bos tarih")
-    return np.array(sorted(d.dt.normalize().unique()), dtype="datetime64[D]")
+    d = d.dt.normalize()
+    days = np.array(sorted(d.unique()), dtype="datetime64[D]")
+    if not with_close:
+        return days
+    close = {}
+    if "close" in df.columns:
+        if d.duplicated().any():
+            raise InputError("BAD_CALENDAR", "takvim: ayni tarih birden cok satirda")
+        for day, txt in zip(d, df["close"].str.strip()):
+            if not txt:
+                continue
+            try:
+                hh, mm = (int(x) for x in txt.split(":"))
+                if not (0 <= hh < 24 and 0 <= mm < 60):
+                    raise ValueError
+            except ValueError as e:
+                raise InputError("BAD_CALENDAR", f"takvim: close SS:DD olmali, okunan: {txt!r}") from e
+            close[np.datetime64(day, "D")] = hh * 60 + mm
+    return days, close
 
 
 def load_prices(path: str | Path, plan: dict, calendar: str | Path | None = None) -> tuple[Panel, dict]:
@@ -124,6 +155,11 @@ def load_prices(path: str | Path, plan: dict, calendar: str | Path | None = None
     df = df.assign(ts=ts, symbol=df["symbol"].str.strip())
     for col in ("open", "high", "low", "close"):
         df[col] = pd.to_numeric(df[col], errors="coerce")
+    # hacim yalnizca hacim kosullu kiyas kuralinda kullanilir; okunamayan ya da negatif deger
+    # barin fiyatini gecersiz kilmaz, o barin hacmi "yok" sayilir
+    vol = pd.to_numeric(df["volume"], errors="coerce")
+    df["volume"] = vol.where(vol >= 0)
+    q["missing_volume"] = int(df["volume"].isna().sum())
     df = df[df["ts"].notna()]
     dup = df.duplicated(["ts", "symbol"], keep="first")
     q["duplicate_bars"] = int(dup.sum())
@@ -156,8 +192,9 @@ def load_prices(path: str | Path, plan: dict, calendar: str | Path | None = None
     q["rows_used"] = len(df)
     symbols = sorted(df["symbol"].unique())
     days = np.array(sorted(day.unique()), dtype="datetime64[D]")
+    early = {}
     if calendar is not None:
-        cal = load_calendar(calendar)
+        cal, early = load_calendar(calendar, with_close=True)
         dd = day.to_numpy().astype("datetime64[D]")
         on = np.isin(dd, cal)
         q["off_calendar_bars"] = int((~on).sum())
@@ -170,10 +207,29 @@ def load_prices(path: str | Path, plan: dict, calendar: str | Path | None = None
         q["rows_used"] = len(df)
         days = cal
     B = 1 if bm == 1440 else (cm - om) // bm
+    day_bars = None
+    if early and bm != 1440:
+        # yarim gun: o gunun seansi erken biter; sonrasina ait barlar atilir ve sayilir
+        day_bars = np.full(len(days), B)
+        for dday, cmin in early.items():
+            i = np.searchsorted(days, dday)
+            if i < len(days) and days[i] == dday:
+                if cmin > cm or cmin <= om or (cmin - om) % bm:
+                    raise InputError("BAD_CALENDAR", f"takvim: {dday} icin close, plandaki seansin icinde ve "
+                                                     "bar izgarasina oturan bir saat olmali")
+                day_bars[i] = (cmin - om) // bm
+        di_ = np.searchsorted(days, day.to_numpy().astype("datetime64[D]"))
+        late = slot.to_numpy() >= day_bars[di_]
+        q["half_days"] = int((day_bars < B).sum())
+        q["after_early_close_bars"] = int(late.sum())
+        df, day, slot = df[~late], day[~late], slot[~late]
+        if df.empty:
+            raise InputError("NO_VALID_BARS", "fiyat: gecerli bar kalmadi")
+        q["rows_used"] = len(df)
     si = df["symbol"].map({s: i for i, s in enumerate(symbols)}).to_numpy()
     di = np.searchsorted(days, day.to_numpy().astype("datetime64[D]"))
     arrs = []
-    for col in ("open", "high", "low", "close"):
+    for col in ("open", "high", "low", "close", "volume"):
         a = np.full((len(symbols), len(days), B), np.nan)
         a[si, di, slot.to_numpy()] = df[col].to_numpy()
         arrs.append(a)
@@ -182,6 +238,7 @@ def load_prices(path: str | Path, plan: dict, calendar: str | Path | None = None
     q["first_bar"] = str(df["ts"].min())
     q["last_bar"] = str(df["ts"].max())
     panel = panel_from_arrays(symbols, days, plan, *arrs)
+    panel.day_bars = day_bars
     last = df["ts"].max()
     panel.last_bar_end = (last.normalize() + pd.Timedelta(minutes=cm) if bm == 1440
                           else last + pd.Timedelta(minutes=bm))
@@ -211,6 +268,8 @@ def load_signals(path: str | Path, plan: dict) -> tuple[pd.DataFrame, dict]:
         q["bad_direction"] = int((pd.Series(d).notna() & ~pd.Series(d).isin([1, -1])).sum()) \
             if "direction" in df.columns else 0
         out["id"] = df["event_id"] if "event_id" in df.columns else df.index.astype(str)
+        # onem derecesi: yalnizca betimleyici dokumde kullanilir, hicbir teste girmez
+        out["severity"] = df["severity"].str.strip() if "severity" in df.columns else ""
         key = ["ts", "symbol", "event_type"]
     else:
         out["value"] = pd.to_numeric(df["value"], errors="coerce")
@@ -237,6 +296,8 @@ def load_signals(path: str | Path, plan: dict) -> tuple[pd.DataFrame, dict]:
     if kind == "event":
         q["by_type"] = {str(k): int(v) for k, v in out["event_type"].value_counts().items()}
         q["with_direction"] = int(out["direction"].isin([1, -1]).sum())
+        if (out["severity"] != "").any():
+            q["by_severity"] = {str(k) or "(boş)": int(v) for k, v in out["severity"].value_counts().items()}
     else:
         q["by_type"] = {str(k) or "(adsız)": int(v) for k, v in out["signal_id"].value_counts().items()}
     return out.sort_values(["ts", "symbol"]).reset_index(drop=True), q
@@ -290,7 +351,7 @@ def locate(sig: pd.DataFrame, panel: Panel, plan: dict) -> pd.DataFrame:
         reason[(reason == "") & ~on_day] = "NO_PRICE_DAY"
         row = np.minimum(i_eff, D - 1)
         ce = np.where(sec_eff < o_s, 0, np.floor((sec_eff - o_s) / bs).astype(int) + 1)
-        reason[(reason == "") & (ce >= B)] = "OUT_OF_SESSION"
+        reason[(reason == "") & (ce >= panel.bars_on(row))] = "OUT_OF_SESSION"
         same = d_raw == d_eff
         car = np.floor((sec_raw - o_s) / bs).astype(int)
         ca = np.where(same & (sec_raw >= o_s) & (car < B), car, ce)

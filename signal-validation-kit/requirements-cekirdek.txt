@@ -1,0 +1,7 @@
+# Cekirdek (komut satiri ve HTML rapor) icin birebir surumler. MCP ve test araclari dahil degildir.
+# 28 Aralik 2026, temiz kurulumdan alindi. Tam liste (MCP dahil): requirements-lock.txt
+numpy==2.5.5
+pandas==3.1.2
+python-dateutil==4.0.0
+scipy==1.18.1
+tzdata==2026.6

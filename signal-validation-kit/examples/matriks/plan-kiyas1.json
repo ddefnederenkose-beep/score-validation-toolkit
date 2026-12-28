@@ -1,0 +1,51 @@
+{
+ "schema_version": "0.1-taslak",
+ "owner": "DOLDURUN: plan sorumlusu",
+ "timezone": "Europe/Istanbul",
+ "signal_kind": "event",
+ "bar_minutes": 1,
+ "session": {
+  "open": "10:00",
+  "close": "18:00"
+ },
+ "benchmark_symbol": "XU100",
+ "signal_name": "Bileşik anomali alarmı",
+ "signal_description": "Bileşik alarm: fiyat, işlem ve hacim ile emir defteri girdilerinden üretilen 0-1 arası bir skor eşiği aştığında çalar. Eşik paylaşılmamıştır. Her alarmda bir önem derecesi (düşük, orta, yüksek, kritik) ve bir yön etiketi (yukarı, aşağı, nötr) vardır. Aynı hissede 30 dakika içinde gelen alarmlar tek olay sayılır (en uzun ufuk 30 bar olduğu için ilk alarm tutulur, pencere bitmeden gelenler atılır). Zaman damgası, alarmı tetikleyen piyasa verisinin zamanıdır; ölçüm alarmdan sonraki ilk tam 1 dakikalık bardan başlar.",
+ "families": {
+  "A": {
+   "alpha": 0.05,
+   "adjust": "holm"
+  }
+ },
+ "report": {
+  "open_minutes": 30,
+  "period_breaks": []
+ },
+ "notes": "Taslak. Kilitlemeden once: owner, seans saatleri, endeks semboluyle fiyat dosyasindaki yazim ve report.period_breaks (alarm ayarlarinin degistigi tarihler) kurum tarafindan doldurulur.",
+ "plan_id": "matriks-alarm-kiyas1-v1",
+ "hypotheses": [
+  {
+   "event_type": "composite",
+   "horizons": [
+    5,
+    15,
+    30
+   ],
+   "primary": 5,
+   "family": "A",
+   "min_days": 20,
+   "min_events": 30,
+   "id": "H3",
+   "target": "abs_car_vs_control",
+   "direction": "positive",
+   "versus": "range_rule",
+   "text": "Alarmdan sonraki mutlak fiyat hareketi artışı, Kıyas 1 kuralından (5 dakikalık bar aralığı önceki 12 barın ortalamasının 3 katını aşar) sonra görülen artıştan büyüktür."
+  }
+ ],
+ "rival": {
+  "bar_minutes": 5,
+  "lookback_bars": 12,
+  "range_mult": 3.0,
+  "volume_mult": 3.0
+ }
+}

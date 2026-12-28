@@ -19,16 +19,19 @@ DIRECTIONS = {"positive", "negative", "two_sided"}
 ENTRY_RULES = {"next_full_bar", "same_close"}
 CONTROL_MATCH = {"time_of_day", "pre_vol", "pre_vol_and_trigger_bar", "naive_trigger"}
 ADJUST = {"holm", "none"}
+# yaris (versus) icin rakip kurallar. naive_trigger: esigi alarm sayisina gore ayarlanan aralik
+# orani. range_rule / range_volume_rule: plandaki ``rival`` bolumunde yazili sabit esikli kural.
+RIVAL_RULES = {"naive_trigger", "range_rule", "range_volume_rule"}
 
 _TOP = {
     "schema_version", "plan_id", "owner", "timezone", "signal_kind", "bar_minutes", "session",
     "benchmark_symbol", "entry", "universe", "data_cutoff", "hypotheses", "families",
     "inference", "control", "overlap", "score", "simulation", "notes", "status",
-    "signal_name", "signal_description", "abnormal_return", "gate",
+    "signal_name", "signal_description", "abnormal_return", "gate", "report", "rival",
 }
 _HYP = {
     "id", "event_type", "signal_id", "target", "horizons", "primary", "direction", "family",
-    "min_days", "min_events", "min_effect", "higher_is", "text", "versus",
+    "min_days", "min_events", "min_effect", "min_effect_rel", "higher_is", "text", "versus",
 }
 
 DEFAULTS = {
@@ -45,7 +48,18 @@ DEFAULTS = {
     "abnormal_return": {"model": "market_adjusted", "estimation_days": 20, "estimation_min_days": 10},
     "score": {"min_names": 5, "n_groups": 5},
     "simulation": {"pilot_reps": 200, "final_reps": 2000, "pilot_seed": 101, "final_seed": 202},
+    # yalnizca betimleyici dokumler; hicbir karari etkilemez
+    "report": {"open_minutes": 30, "period_breaks": []},
+    # sabit esikli kiyas kurali (versus: range_rule / range_volume_rule): rakip barin araligi
+    # (yuksek - dusuk), onceki lookback_bars barin ortalamasinin range_mult katini asarsa; hacimli
+    # kuralda ayrica barin hacmi onceki ortalamanin volume_mult katini asarsa
+    "rival": {"bar_minutes": 5, "lookback_bars": 12, "range_mult": 3.0, "volume_mult": 3.0},
 }
+
+
+def _hm_(s: str) -> int:
+    hh, mm = (int(x) for x in str(s).split(":"))
+    return hh * 60 + mm
 
 
 def _req(d: dict, key: str, where: str):
@@ -104,6 +118,25 @@ def validate_plan(plan: dict, *, legacy: bool = False) -> dict:
         raise PlanError(f"entry.rule su degerlerden biri olmali: {sorted(ENTRY_RULES)}")
     if p["entry"]["rule"] == "same_close" and bm != 1440:
         raise PlanError("same_close yalnizca gunluk barlarda kullanilir")
+    rv = p["rival"]
+    for key in ("bar_minutes", "lookback_bars"):
+        if isinstance(rv[key], bool) or not isinstance(rv[key], int) or rv[key] <= 0:
+            raise PlanError(f"rival.{key} pozitif tam sayi olmali")
+    for key in ("range_mult", "volume_mult"):
+        if isinstance(rv[key], bool) or not isinstance(rv[key], (int, float)) or rv[key] <= 0:
+            raise PlanError(f"rival.{key} pozitif bir sayi olmali")
+    rp = p["report"]
+    if isinstance(rp["open_minutes"], bool) or not isinstance(rp["open_minutes"], int) or rp["open_minutes"] < 0:
+        raise PlanError("report.open_minutes sifir ya da pozitif tam sayi (dakika) olmali")
+    if not isinstance(rp["period_breaks"], list):
+        raise PlanError("report.period_breaks tarih listesi olmali")
+    import datetime as _dt
+    try:
+        brk = [_dt.date.fromisoformat(x) for x in rp["period_breaks"]]
+    except (TypeError, ValueError) as e:
+        raise PlanError("report.period_breaks: tarihler YYYY-AA-GG bicimde olmali") from e
+    if brk != sorted(set(brk)):
+        raise PlanError("report.period_breaks: tarihler artan sirada ve yinelenmeden yazilmali")
     if p["control"]["n_nearest"] < p["control"]["min_controls"]:
         raise PlanError("control.n_nearest, min_controls degerinden kucuk olamaz")
     if p["abnormal_return"]["model"] not in {"market_adjusted", "market_model"}:
@@ -138,10 +171,16 @@ def validate_plan(plan: dict, *, legacy: bool = False) -> dict:
         if kind == "event":
             _req(h, "event_type", hid)
         if "versus" in h:
-            if h["versus"] != "naive_trigger":
-                raise PlanError(f"{hid}: versus yalnizca 'naive_trigger' olabilir")
+            if h["versus"] not in RIVAL_RULES:
+                raise PlanError(f"{hid}: versus su degerlerden biri olmali: {sorted(RIVAL_RULES)}")
             if kind != "event" or tgt == "car" or p["bar_minutes"] == 1440:
                 raise PlanError(f"{hid}: versus yalnizca gun ici olay verisinde, kontrollu hedeflerle kullanilir")
+        mr = h.get("min_effect_rel")
+        if "min_effect_rel" in h and (isinstance(mr, bool) or not isinstance(mr, (int, float)) or mr <= 0):
+            raise PlanError(f"{hid}: min_effect_rel pozitif bir sayi olmali (0.2 = yuzde 20)")
+        if "min_effect_rel" in h and (kind != "event" or "control" not in tgt or "versus" in h):
+            raise PlanError(f"{hid}: min_effect_rel yalnizca kontrollu olay hedeflerinde (abs_car_vs_control, "
+                            "parkinson_delta_vs_control) ve rakipsiz olcumde kullanilir")
         hz = _req(h, "horizons", hid)
         if not hz or any((not isinstance(x, int)) or x <= 0 for x in hz):
             raise PlanError(f"{hid}: horizons pozitif tam sayi (bar adedi) listesi olmali")
@@ -155,6 +194,10 @@ def validate_plan(plan: dict, *, legacy: bool = False) -> dict:
         h.setdefault("min_events", 30)
         out.append(h)
     p["hypotheses"] = out
+    if any(h.get("versus") in {"range_rule", "range_volume_rule"} for h in out):
+        ses_len = _hm_(p["session"]["close"]) - _hm_(p["session"]["open"])
+        if rv["bar_minutes"] % bm or ses_len % rv["bar_minutes"]:
+            raise PlanError("rival.bar_minutes, bar_minutes degerinin tam kati olmali ve seansi tam bolmeli")
     needs_bench = kind == "event" and any(h["target"] in {"car", "abs_car_vs_control"} for h in out)
     if needs_bench and not p.get("benchmark_symbol"):
         raise PlanError("car hedefleri icin benchmark_symbol zorunlu")

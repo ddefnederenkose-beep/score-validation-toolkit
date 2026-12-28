@@ -74,6 +74,7 @@ DEMO_WORLDS = {"anomaly": {"vol_effect": 0.3, "n_days": 40},
 def default_audit(plan: dict, reps: int, seed: int, with_power: bool = True) -> dict:
     """Planin sinyal turune uyan etkisiz dunyalarda yanlis pozitif orani ve guc egrisi."""
     from .simulation import fpr_audit, power_curve
+    fixed = []
     if plan["signal_kind"] == "event":
         nulls = {"Rastgele zamanlı alarm": {},
                  "Fiyat hareketiyle tetiklenen alarm": {"alarm": "triggered", "trigger_mult": 3.5}}
@@ -87,6 +88,29 @@ def default_audit(plan: dict, reps: int, seed: int, with_power: bool = True) -> 
             notes["Rastgele zamanlı alarm"] = (
                 "Güç eğrisindeki etki, rastgele zamanlı bir alarmın ardına gömülen oynaklık artışıdır. "
                 "Alarm ancak bu artış, basit kuralın ardından kendiliğinden görülen artışı geçerse kazanır.")
+        fixed = sorted({h["versus"] for h in plan["hypotheses"] if h.get("versus") in ("range_rule", "range_volume_rule")})
+        if fixed:
+            # sabit esikli kiyas kurali: alarm kismen ayni fiyat hareketinden turese de fiyat disi
+            # bilgisi yoksa yarisi kazanmamali. Baska bir pencereden tureyen alarm bilgi amaclidir.
+            rb = plan["rival"]
+            nulls = {"Rastgele zamanlı alarm": {},
+                     "Kıyas kuralının gürültülü hali": {"alarm": "mixed", "price_weight": 0.6,
+                                                        "mix_bar": rb["bar_minutes"] // plan["bar_minutes"],
+                                                        "mix_lookback": rb["lookback_bars"]},
+                     "Başka bir fiyat penceresinden türeyen alarm": {"alarm": "mixed", "price_weight": 1.0,
+                                                                     "mix_bar": 1, "mix_lookback": 6}}
+            notes = {"Rastgele zamanlı alarm": notes["Rastgele zamanlı alarm"],
+                     "Kıyas kuralının gürültülü hali":
+                     "Alarm, kıyas kuralının baktığı aralık oranının gürültü eklenmiş halinden türer; fiyat dışı "
+                     "bilgisi yoktur ve sonrasına etki gömülmemiştir.",
+                     "Başka bir fiyat penceresinden türeyen alarm":
+                     "Alarm tamamen fiyattan, ama kıyas kuralından farklı bir pencereden (tek bar, önceki 6 bar) türer. "
+                     "Bilgi amaçlıdır, karara bağlanmaz: bu dünyada yarışın kazanılması, yarışın \"alarm fiyat dışı "
+                     "bilgi taşıyor\" sonucunu tek başına kanıtlamadığını, yalnızca alarmın bu kıyas kuralından daha "
+                     "iyi an seçtiğini gösterdiğini hatırlatır."}
+        if all(h["target"] == "car" for h in plan["hypotheses"]):
+            # yonlu getiri iddiasinda guc, gomulu yonlu getiriyle olculur (bar basina, oran olarak)
+            param, vals = "drift_effect", [0.0001, 0.0002, 0.0004, 0.0008]
     else:
         base = {"kind": "score", "n_symbols": 30, "n_days": 60}
         nulls = {"Bilgisiz, kalıcı skor": dict(base)}
@@ -96,6 +120,8 @@ def default_audit(plan: dict, reps: int, seed: int, with_power: bool = True) -> 
     gate_worlds = list(nulls)
     if plan["signal_kind"] == "event" and not any(h.get("versus") for h in plan["hypotheses"]):
         gate_worlds = ["Rastgele zamanlı alarm"]
+    elif plan["signal_kind"] == "event" and fixed:
+        gate_worlds = ["Rastgele zamanlı alarm", "Kıyas kuralının gürültülü hali"]
     a = {"label": f"{reps}", "reps": reps, "seed": seed, "notes": notes, "gate_worlds": gate_worlds,
          "null_worlds": {n: fpr_audit(plan, w, reps, seed) for n, w in nulls.items()}}
     if with_power:

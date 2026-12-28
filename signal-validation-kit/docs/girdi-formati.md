@@ -10,10 +10,10 @@ Bir çalıştırma tek sinyal türü alır: ya sürekli skor ya da olay.
 
 | Alan | Tür | Zorunlu | Birim ve kural | Hatalı örnek |
 |---|---|---|---|---|
-| `timestamp` | ISO 8601 metin | evet | Barın **başlangıcı**. Gün içi barda saat dilimi eki olmalı (`+03:00`). Günlük barda yalnızca tarih (`2026-12-16`). | `16.12.2026 10:05` |
+| `timestamp` | ISO 8601 metin | evet | Barın **başlangıcı**. Gün içi barda saat dilimi eki olmalı (`+03:00`, UTC için `Z` ya da `+00:00`). Günlük barda yalnızca tarih (`2026-12-16`). | `16.12.2026 10:05` |
 | `symbol` | metin | evet | Sinyal dosyasındaki sembolle aynı yazım. Referans endeks de aynı dosyada, planda adı verilen sembolle gelir. | `aaa ` (boşluk, farklı harf) |
 | `open`, `high`, `low`, `close` | ondalık sayı | evet | Fiyat birimi. Sıfırdan büyük. `high` en yüksek, `low` en düşük olmalı. Ondalık ayırıcı nokta. | `100,5` · `high < close` |
-| `volume` | sayı | evet | Bu sürümde okunur, hesapta kullanılmaz. | |
+| `volume` | sayı | evet | Yalnızca hacim koşullu kıyas kuralında (`versus: range_volume_rule`) kullanılır. Okunamayan ya da negatif değer barın fiyatını geçersiz kılmaz; o barın hacmi "yok" sayılır ve sayısı raporlanır. Dosyada hiç pozitif hacim yoksa hacim koşullu yarış çalışmaz (`RIVAL_NEEDS_VOLUME`). | |
 
 ```
 timestamp,symbol,open,high,low,close,volume
@@ -27,6 +27,9 @@ Kurallar:
   10:05, ...). Izgara dışındaki satırlar sayılır ve kullanılmaz.
 - Aynı `timestamp` ve `symbol` iki kez gelirse ilki tutulur, yinelenen sayılır.
 - Eksik bar doldurulmaz. Penceresinde eksik bar olan olay "eksik bar" gerekçesiyle dışlanır.
+- Damgalar herhangi bir saat diliminde verilebilir; ek (`Z`, `+00:00`, `+03:00`) zorunludur. Araç
+  hepsini planın saat dilimine çevirir. UTC damgalı ve saniye altı kesirli dosya, yerel saatli
+  dosyayla birebir aynı sonucu verir (testle sabit).
 - Fiyatların düzeltme politikası (bölünme, temettü) dosyayı hazırlayanın sorumluluğundadır;
   pencere içinde düzeltilmemiş bir bölünme sahte getiri üretir.
 
@@ -55,6 +58,7 @@ timestamp,symbol,value,signal_id
 | `symbol` | metin | evet | |
 | `event_type` | metin | evet | Her tür ayrı değerlendirilir (ör. `anomaly`). |
 | `direction` | `1`, `-1` ya da boş | hayır | Yönlü hedefte (`car`) zorunlu. Boşsa olay yönlü hedefte dışlanır. |
+| `severity` | metin | hayır | Önem derecesi (ör. `düşük`, `orta`, `yüksek`, `kritik`). Teste girmez; raporda yalnızca betimleyici dökümde kullanılır. |
 | `event_id` | metin | hayır | Kurum içi iz sürme için. Rapora yazılmaz. |
 | `available_at` | ISO 8601 metin | hayır | Skorla aynı. |
 
@@ -71,7 +75,8 @@ timestamp,symbol,event_type,direction,event_id
 | Eşit damga | Sinyal tam 10:05:00'da ise 10:05 barı giriş sayılmaz; giriş 10:10 barıdır. Giriş her zaman sinyalden kesinlikle sonradır. |
 | Geç erişim | `available_at` doluysa ve `timestamp`'ten sonraysa giriş ona göre kayar ve sayılır. |
 | Henüz oluşmamış pencere | "Bekliyor" olarak sayılır. Veri eksiği ile karıştırılmaz. |
-| Seans sınırı | Gün içi pencere sonraki seansa taşmaz. Kapanışa sığmayan pencere dışlanır ve sayılır. |
+| Seans sınırı | Gün içi pencere sonraki seansa taşmaz. Kapanışa sığmayan pencere dışlanır ve sayılır. Yarım günde kapanış, takvim dosyasındaki saattir. |
+| Yinelenen alarm | Aynı hisse ve türde, önceki alarmın en uzun ufku bitmeden gelen alarm atılır ve sayılır. En uzun ufuk 30 dakikaysa 30 dakika içindeki alarmlar tek olaydır. |
 | Seans dışı sinyal | Gün içi veride kapanıştan sonra gelen sinyal dışlanır. Açılıştan önce gelen sinyalin girişi ilk bardır; olay öncesi penceresi yoktur. |
 | Günlük veri, `same_close` | Giriş sinyal gününün kapanışıdır. Kapanıştan sonra kullanılabilir olan kayıt **sızıntı** sayılır, dışlanır ve raporda gösterilir. |
 
@@ -147,8 +152,41 @@ sınırı) ve `text`.
 eksi endeks) ya da `{"model": "market_model", "estimation_days": 20, "estimation_min_days": 10}`
 (hisse eksi alfa artı beta çarpı endeks; alfa ve beta yalnızca olaydan önceki günlerden).
 
-İsteğe bağlı takvim dosyası (plan alanı değil, çalıştırma girdisi): tek sütunlu CSV, başlık
-`date`, her satır bir işlem günü (`2026-01-05`). Özeti rapora yazılır.
+İsteğe bağlı takvim dosyası (plan alanı değil, çalıştırma girdisi): CSV, başlık `date`, her
+satır bir işlem günü (`2026-01-05`). Özeti rapora yazılır. İsteğe bağlı ikinci sütun `close`
+(`HH:MM`, planın saat diliminde): o gün seans erken kapanıyorsa kapanış saati; boşsa tam gündür.
+Erken kapanış plan seansının içinde ve bar ızgarasında olmalıdır. Yarım günde kapanıştan sonraki
+barlar atılır ve sayılır; pencere erken kapanışa sığmıyorsa olay "seans sonu" gerekçesiyle
+dışlanır, kontrol penceresi olarak da kullanılmaz.
+
+```
+date,close
+2026-12-30,
+2026-12-31,13:00
+```
+
+İsteğe bağlı hipotez alanı `min_effect_rel` (yalnızca kontrollü olay hedefleri, yarışsız): etkinin
+olağan düzeye oranı için alt sınır. Olağan düzey, aynı hissenin alarm olmayan önceki günlerdeki
+aynı saatte ölçülen değerinin ortalamasıdır. `0.2`, "olağan düzeyin en az yüzde 20 üstünde"
+demektir. İstatistiksel eşiği geçen ama oranı bu sınırın altında kalan sonuç doğrulama sayılmaz
+(`reject_below_min_effect`). Oran raporda "Olağan düzeye göre etki" tablosunda gösterilir.
+
+İsteğe bağlı plan alanı `report`: `{"open_minutes": 30, "period_breaks": ["2026-12-01"]}`.
+Raporun "Alt gruplara göre döküm" bölümünü ayarlar: seansın ilk kaç dakikasının ayrı gösterileceği
+ve alt dönemlerin hangi tarihlerde bölüneceği (boşsa veri iki yarıya bölünür). Döküm seans bölümü,
+önem derecesi, yön etiketi ve alt döneme göre olay sayısı, ortalama etki ve standart hatayı verir.
+Betimleyicidir: p değeri hesaplanmaz, karara girmez.
+
+İsteğe bağlı `versus: "range_rule"` ya da `"range_volume_rule"` (sabit eşikli kıyas kuralı) ve
+plan alanı `rival`: `{"bar_minutes": 5, "lookback_bars": 12, "range_mult": 3.0, "volume_mult": 3.0}`.
+`range_rule`: `bar_minutes` uzunluğundaki barın aralığı (en yüksek eksi en düşük), aynı seanstaki
+önceki `lookback_bars` barın ortalama aralığının `range_mult` katını aşarsa kural çalar.
+`range_volume_rule`: buna ek olarak barın hacmi önceki barların ortalama hacminin `volume_mult`
+katını aşmalıdır. Kıyas barları fiyat barlarından seans açılışına hizalı olarak toplanır; kural
+bar kapandığında bilinir ve ölçüm bir sonraki fiyat barından başlar. Eşik planda kilitlidir,
+veriye göre ayarlanmaz. Kural yalnızca en az bir alarmı olan hisselerde aranır ve alarmlarla aynı
+yineleme kuralına tabidir. Kuralın sinyal sayısı `min_events` altında kalırsa sonuç "yetersiz
+veri"dir; iki taraf da neredeyse aynı anlarda çalıyorsa p değeri 1 yazılır.
 
 İsteğe bağlı `versus: "naive_trigger"` (yalnızca gün içi olay verisi, kontrollü hedefler): etki,
 alarmın tek başına ölçüsü yerine basit bir rakip kurala göre farkı olur. Rakip kural, bir barın
