@@ -91,23 +91,25 @@ def default_audit(plan: dict, reps: int, seed: int, with_power: bool = True) -> 
         fixed = sorted({h["versus"] for h in plan["hypotheses"] if h.get("versus") in ("range_rule", "range_volume_rule")})
         if fixed:
             # sabit esikli kiyas kurali: alarm kismen ayni fiyat hareketinden turese de fiyat disi
-            # bilgisi yoksa yarisi kazanmamali. Baska bir pencereden tureyen alarm bilgi amaclidir.
+            # bilgisi yoksa yarisi kazanmamali. Ayni oranin daha secici hali olan alarm bilgi amaclidir.
             rb = plan["rival"]
             nulls = {"Rastgele zamanlı alarm": {},
                      "Kıyas kuralının gürültülü hali": {"alarm": "mixed", "price_weight": 0.6,
                                                         "mix_bar": rb["bar_minutes"] // plan["bar_minutes"],
                                                         "mix_lookback": rb["lookback_bars"]},
-                     "Başka bir fiyat penceresinden türeyen alarm": {"alarm": "mixed", "price_weight": 1.0,
-                                                                     "mix_bar": 1, "mix_lookback": 6}}
+                     "Kıyas kuralının daha seçici hali": {"alarm": "mixed", "price_weight": 1.0, "event_rate": 0.2,
+                                                          "mix_bar": rb["bar_minutes"] // plan["bar_minutes"],
+                                                          "mix_lookback": rb["lookback_bars"]}}
             notes = {"Rastgele zamanlı alarm": notes["Rastgele zamanlı alarm"],
                      "Kıyas kuralının gürültülü hali":
                      "Alarm, kıyas kuralının baktığı aralık oranının gürültü eklenmiş halinden türer; fiyat dışı "
                      "bilgisi yoktur ve sonrasına etki gömülmemiştir.",
-                     "Başka bir fiyat penceresinden türeyen alarm":
-                     "Alarm tamamen fiyattan, ama kıyas kuralından farklı bir pencereden (tek bar, önceki 6 bar) türer. "
-                     "Bilgi amaçlıdır, karara bağlanmaz: bu dünyada yarışın kazanılması, yarışın \"alarm fiyat dışı "
-                     "bilgi taşıyor\" sonucunu tek başına kanıtlamadığını, yalnızca alarmın bu kıyas kuralından daha "
-                     "iyi an seçtiğini gösterdiğini hatırlatır."}
+                     "Kıyas kuralının daha seçici hali":
+                     "Alarm tamamen fiyattan, kıyas kuralının baktığı aynı aralık oranından türer, ama daha seyrek çalar "
+                     "(yalnızca en uç oranlarda). Fiyat dışı bilgisi yoktur. Bilgi amaçlıdır, karara bağlanmaz: bu "
+                     "dünyada yarışın sık kazanılması beklenir ve yarışın neyi gösterdiğini hatırlatır. Yarışı kazanmak, "
+                     "alarmın bu kıyas kuralından daha iyi an seçtiğini gösterir; alarmın fiyat dışı bilgi taşıdığını "
+                     "tek başına kanıtlamaz."}
         if all(h["target"] == "car" for h in plan["hypotheses"]):
             # yonlu getiri iddiasinda guc, gomulu yonlu getiriyle olculur (bar basina, oran olarak)
             param, vals = "drift_effect", [0.0001, 0.0002, 0.0004, 0.0008]
@@ -148,8 +150,9 @@ def _fpr_line(r: dict, reps: int) -> str:
     crit = "kriter karsilandi" if r["criterion"] == "met" else "KRITER KARSILANMADI"
     stat = {"above": "aralik kriterin ustunde", "below": "aralik kriterin altinda",
             "consistent": "aralik kriteri iceriyor"}[r["statistical"]]
+    tested = f"  (sinanan tekrar: {r['tested_reps']}/{reps})" if "tested_reps" in r else ""
     return (f"{r['false_rejects']}/{reps} = {r['rate']:.3f}  [{r['ci'][0]:.3f}, {r['ci'][1]:.3f}]  "
-            f"kriter {r['alpha']:g}: {crit}; {stat}")
+            f"kriter {r['alpha']:g}: {crit}; {stat}{tested}")
 
 
 def _write_report(res: dict, out: Path) -> None:

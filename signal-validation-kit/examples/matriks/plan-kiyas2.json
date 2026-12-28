@@ -46,6 +46,7 @@
   "bar_minutes": 5,
   "lookback_bars": 12,
   "range_mult": 3.0,
-  "volume_mult": 3.0
+  "volume_mult": 3.0,
+  "skip_after_alarm": true
  }
 }

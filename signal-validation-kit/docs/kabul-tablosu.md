@@ -221,7 +221,38 @@ kümesinin sentetik bilgisi önbellek anahtarına girer. Veri yeterliliği arac�
 etkin plan özeti eklendi. Yeni özellik eklenmedi. Kanıt: `tests/test_mcp.py::test_cache_*`
 (6 durum; düzeltmeden önceki kodda altısı da kalır).
 
+## 28 Aralık 2026: Matriks yanıtlarına göre eklenenler
+
+Test paketi: `python -m pytest` → 161 geçti (111 eski test değişmeden, 50 yeni:
+`tests/test_matriks.py`). Yöntem sürümü `2026-12-28.1`; `2026-12-23.4` ile kilitlenmiş planların
+hesabı değişmedi (altın değer testleri aynı), denetim dosyaları yeniden üretilir.
+
+| Eklenen | Bağımsız doğrulama | Durum |
+|---|---|---|
+| 1 dakikalık bar, UTC ve saniye altı damga | UTC damgalı dosya, bellekteki dünyayla birebir aynı sonucu verir; 07:02:30Z alarmı İstanbul 10:03 barına girer | **Geçti** |
+| 30 dakika içindeki alarmlar tek olay | Elle kurulan alarm dizisinde beklenen alarmlar tutulur | **Geçti** |
+| Olağan düzeye göre asgari etki (`min_effect_rel`) | Oran, döngüyle yazılmış bağımsız hesapla eşit; gömülü %40 artış yüzde 30 ile 50 arasında bir oran olarak geri bulunur; sınırın altındaki anlamlı sonuç doğrulanmaz | **Geçti** |
+| Yarım gün takvimi | Erken kapanıştan sonraki barlar atılır, pencere kapanışı aşamaz, yarım gün kontrol penceresi olmaz; hatalı saat reddedilir | **Geçti** |
+| Betimleyici dökümler | pandas `groupby` ile eşit; her olay tam bir gruba düşer; kararları değiştirmez | **Geçti** |
+| Sabit eşikli kıyas kuralları | Döngüyle yazılmış bağımsız kural, sinyalleri birebir verir (iki kural, farklı parametreler, eksik bar, yarım gün, alarm penceresi kuralı açık ve kapalı) | **Geçti** |
+| Kıyas yarışında yanlış kazanç | Etkisiz altı dünyada en fazla 1/500 | **Geçti** |
+| Kıyas yarışının gücü | Kıyas 1: oynaklık +%100'de %81, +%75'te %25. Kıyas 2: +%150'de %20 | **Sınırlı**: yarış ancak büyük etkide kazanılır (bkz. matriks-uygulama 4) |
+| Yarışın anlamı | Aynı oranın daha seçici hali olan, fiyat dışı bilgisi olmayan alarm Kıyas 1'i 234/500 geçer | **Bilinen sınır**: yarışı kazanmak fiyat dışı bilgiyi kanıtlamaz |
+| Yön sınaması, fiyattan türeyen alarmda | 42/1.000 ve 39/1.000 | **Geçti** |
+| Çevrimdışı kurulum | Ağ kapalıyken temiz ortamda kuruldu, örnek çalıştı (Linux, Python 3.13) | **Geçti**; Windows'ta denenmedi |
+| Baştan sona prova | `examples/matriks/ornek_uret.py` dört planı kilitler, denetler, çalıştırır | **Geçti** |
+
+Bu çalışmada araçta bulunan ve düzeltilen hata: yöntem denetimi sentetik dünyayı her zaman
+`anomaly` olay türüyle üretiyordu. Planın olay türü farklıysa (burada `composite`) üretilen
+alarmlar hiçbir hipoteze girmiyor, denetim hiçbir şey sınamadan "0 yanlış doğrulama, kriter
+karşılandı" diyordu. Aynı durum veri yeterliliği hesabını da etkiliyordu. Düzeltme: dünya planın
+olay türüyle üretilir; ayrıca her aile için "sınanan tekrar" sayılır ve bu sayı
+`gate.min_audit_reps` altındaysa denetim yapılmamış kabul edilir. Kanıt:
+`tests/test_matriks.py::test_audit_world_uses_plan_event_type_and_counts_tested`. Örnek planlar
+`anomaly` türünü kullandığı için önceki örnek sonuçlar etkilenmedi.
+
 ## Henüz yapılmayanlar
 
-Gerçek Quantex verisiyle tekrar (madde 02), kurum devri (madde 06), Claude masaüstü ile MCP
-denemesi, yarım gün seans saatleri, paketin lisansı, alarm kuralına göre kurulmuş rakip (01c-2).
+Gerçek Quantex verisiyle tekrar (madde 02), kurum devri (madde 06), paketin lisansı, Windows'ta
+kurulum denemesi, gerçek alarm verisiyle çalıştırma (kurum tarafında), işlem maliyeti ve ayar
+değişikliği tarihlerinin planlara yazılması.

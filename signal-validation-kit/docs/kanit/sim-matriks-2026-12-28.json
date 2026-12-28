@@ -1,0 +1,1382 @@
+{
+ "tarih": "2026-12-28",
+ "aciklama": "Matriks planlari icin sentetik olcum. 1 dakikalik bar, 12 hisse, 60 gun, hisse-gun basina yaklasik 1 alarm (aksi yazilmadikca), ufuklar 5/15/30, ana ufuk 5, Holm. aile_reddi: ailede en az bir ufkun dogrulanmasi (etkisiz dunyada yanlis dogrulama). ana_ufuk_reddi: ana ufkun dogrulanmasi (guc). Tohum: 1*1000003+i. Betik: asagida.",
+ "not": "skip_after_alarm false satirlari, alarmin penceresi icinde calan kiyas sinyalleri yarisa dahilken olculdu (ilk tasarim); true satirlari benimsenen kuralla. 'mixed' dunyada price_weight alarm skorundaki fiyat bileseninin agirligidir; mix_bar/mix_lookback 5/12 kiyas kuraliyla ayni orandir.",
+ "satirlar": [
+  {
+   "plan": "mutlak (asgari etki siniri yok)",
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 23,
+     "ana_ufuk_reddi": 9,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": null,
+     "goreli_etki_medyan": 6.514383675172833e-05
+    }
+   }
+  },
+  {
+   "plan": "mutlak (min_effect_rel 0.2)",
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": null,
+     "goreli_etki_medyan": 6.514383675172833e-05
+    }
+   }
+  },
+  {
+   "plan": "yon",
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 32,
+     "ana_ufuk_reddi": 13,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 713.0,
+     "rakip_medyan": null,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": 308.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": 104.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "mutlak (asgari etki siniri yok)",
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "vol_of_vol": 0.25
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 13,
+     "ana_ufuk_reddi": 11,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": null,
+     "goreli_etki_medyan": -0.0039001602041127984
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "vol_of_vol": 0.25
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": 747.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": 404.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "mutlak (asgari etki siniri yok)",
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 0.5,
+    "mix_bar": 5,
+    "mix_lookback": 12
+   },
+   "etkisiz_dunya": true,
+   "reps": 400,
+   "families": {
+    "A": {
+     "aile_reddi": 400,
+     "ana_ufuk_reddi": 400,
+     "sinanan_tekrar": 400,
+     "alarm_medyan": 605.0,
+     "rakip_medyan": null,
+     "goreli_etki_medyan": 0.3135543312700171
+    }
+   }
+  },
+  {
+   "plan": "yon",
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 0.5,
+    "mix_bar": 5,
+    "mix_lookback": 12,
+    "dir_from_move": true
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 42,
+     "ana_ufuk_reddi": 22,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 668.0,
+     "rakip_medyan": null,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "yon",
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 1.0,
+    "mix_bar": 1,
+    "mix_lookback": 6,
+    "dir_from_move": true,
+    "neutral_share": 0.3
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 39,
+     "ana_ufuk_reddi": 19,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 475.0,
+     "rakip_medyan": null,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 0.3,
+    "mix_bar": 5,
+    "mix_lookback": 12
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 614.0,
+     "rakip_medyan": 307.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 614.0,
+     "rakip_medyan": 104.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 0.6,
+    "mix_bar": 5,
+    "mix_lookback": 12
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 600.0,
+     "rakip_medyan": 307.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 600.0,
+     "rakip_medyan": 104.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 1.0,
+    "mix_bar": 5,
+    "mix_lookback": 12
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 555.0,
+     "rakip_medyan": 307.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 555.0,
+     "rakip_medyan": 104.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 0.2,
+    "alarm": "mixed",
+    "price_weight": 1.0,
+    "mix_bar": 5,
+    "mix_lookback": 12
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 454,
+     "ana_ufuk_reddi": 339,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 124.0,
+     "rakip_medyan": 310.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 27,
+     "ana_ufuk_reddi": 7,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 124.0,
+     "rakip_medyan": 105.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 0.6,
+    "mix_bar": 5,
+    "mix_lookback": 12,
+    "vol_of_vol": 0.25
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 580.0,
+     "rakip_medyan": 746.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 580.0,
+     "rakip_medyan": 404.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 0.6,
+    "mix_bar": 1,
+    "mix_lookback": 6
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 614.0,
+     "rakip_medyan": 308.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 614.0,
+     "rakip_medyan": 104.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 1.0,
+    "mix_bar": 1,
+    "mix_lookback": 6
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 617.0,
+     "rakip_medyan": 308.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 617.0,
+     "rakip_medyan": 104.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 1.0,
+    "mix_bar": 15,
+    "mix_lookback": 8
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 575.0,
+     "rakip_medyan": 307.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 575.0,
+     "rakip_medyan": 103.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 1.0,
+    "mix_bar": 1,
+    "mix_lookback": 6,
+    "vol_of_vol": 0.25
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 599.0,
+     "rakip_medyan": 746.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 599.0,
+     "rakip_medyan": 404.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "triggered",
+    "trigger_mult": 3.5
+   },
+   "etkisiz_dunya": true,
+   "reps": 1000,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 431.0,
+     "rakip_medyan": 309.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 1000,
+     "alarm_medyan": 431.0,
+     "rakip_medyan": 104.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "mutlak (min_effect_rel 0.2)",
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "vol_effect": 0.2,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 360,
+     "ana_ufuk_reddi": 222,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": null,
+     "goreli_etki_medyan": 0.1923003673078531
+    }
+   }
+  },
+  {
+   "plan": "mutlak (min_effect_rel 0.2)",
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "vol_effect": 0.3,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 500,
+     "ana_ufuk_reddi": 476,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": null,
+     "goreli_etki_medyan": 0.28980797048189894
+    }
+   }
+  },
+  {
+   "plan": "mutlak (min_effect_rel 0.2)",
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "vol_effect": 0.5,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 500,
+     "ana_ufuk_reddi": 500,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": null,
+     "goreli_etki_medyan": 0.4848817722653934
+    }
+   }
+  },
+  {
+   "plan": "mutlak (min_effect_rel 0.2)",
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "vol_effect": 1.0,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 500,
+     "ana_ufuk_reddi": 500,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": null,
+     "goreli_etki_medyan": 0.975071112169176
+    }
+   }
+  },
+  {
+   "plan": "yon",
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "drift_effect": 5e-05,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 500,
+     "ana_ufuk_reddi": 497,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 713.0,
+     "rakip_medyan": null,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "yon",
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "drift_effect": 0.0001,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 500,
+     "ana_ufuk_reddi": 500,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 713.0,
+     "rakip_medyan": null,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "yon",
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "drift_effect": 0.0002,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 500,
+     "ana_ufuk_reddi": 500,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 713.0,
+     "rakip_medyan": null,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 0.5,
+    "mix_bar": 5,
+    "mix_lookback": 12,
+    "vol_effect": 0.5,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 2,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 606.0,
+     "rakip_medyan": 376.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 606.0,
+     "rakip_medyan": 148.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 0.5,
+    "mix_bar": 5,
+    "mix_lookback": 12,
+    "vol_effect": 1.0,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 193,
+     "ana_ufuk_reddi": 2,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 606.0,
+     "rakip_medyan": 474.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 606.0,
+     "rakip_medyan": 225.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 0.5,
+    "mix_bar": 5,
+    "mix_lookback": 12,
+    "vol_effect": 1.5,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 452,
+     "ana_ufuk_reddi": 36,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 606.0,
+     "rakip_medyan": 560.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 1,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 606.0,
+     "rakip_medyan": 305.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 0.5,
+    "mix_bar": 5,
+    "mix_lookback": 12,
+    "vol_effect": 2.5,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 497,
+     "ana_ufuk_reddi": 192,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 606.0,
+     "rakip_medyan": 675.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 21,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 606.0,
+     "rakip_medyan": 430.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "vol_effect": 1.0,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 152,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": 415.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": 165.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "vol_effect": 1.5,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 460,
+     "ana_ufuk_reddi": 22,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": 498.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 15,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": 223.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": false,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "vol_effect": 2.5,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 500,
+     "ana_ufuk_reddi": 302,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": 635.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 140,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": 340.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": true,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 0.5,
+    "mix_bar": 5,
+    "mix_lookback": 12,
+    "vol_effect": 0.5,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 300,
+   "families": {
+    "A": {
+     "aile_reddi": 26,
+     "ana_ufuk_reddi": 4,
+     "sinanan_tekrar": 300,
+     "alarm_medyan": 606.0,
+     "rakip_medyan": 265.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 2,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 300,
+     "alarm_medyan": 606.0,
+     "rakip_medyan": 82.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": true,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 0.5,
+    "mix_bar": 5,
+    "mix_lookback": 12,
+    "vol_effect": 1.0,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 300,
+   "families": {
+    "A": {
+     "aile_reddi": 281,
+     "ana_ufuk_reddi": 244,
+     "sinanan_tekrar": 300,
+     "alarm_medyan": 606.0,
+     "rakip_medyan": 259.5,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 47,
+     "ana_ufuk_reddi": 8,
+     "sinanan_tekrar": 300,
+     "alarm_medyan": 606.0,
+     "rakip_medyan": 74.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": true,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "vol_effect": 1.0,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 300,
+   "families": {
+    "A": {
+     "aile_reddi": 232,
+     "ana_ufuk_reddi": 76,
+     "sinanan_tekrar": 300,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": 266.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 36,
+     "ana_ufuk_reddi": 2,
+     "sinanan_tekrar": 300,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": 83.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": true,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0
+   },
+   "etkisiz_dunya": true,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": 290.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 641.0,
+     "rakip_medyan": 97.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": true,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 0.6,
+    "mix_bar": 5,
+    "mix_lookback": 12
+   },
+   "etkisiz_dunya": true,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 599.5,
+     "rakip_medyan": 277.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 599.5,
+     "rakip_medyan": 89.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": true,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 1.0,
+    "mix_bar": 5,
+    "mix_lookback": 12
+   },
+   "etkisiz_dunya": true,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 1,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 554.0,
+     "rakip_medyan": 282.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 554.0,
+     "rakip_medyan": 85.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": true,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 0.6,
+    "mix_bar": 5,
+    "mix_lookback": 12,
+    "vol_of_vol": 0.25
+   },
+   "etkisiz_dunya": true,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 580.0,
+     "rakip_medyan": 686.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 580.0,
+     "rakip_medyan": 356.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": true,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 1.0,
+    "mix_bar": 1,
+    "mix_lookback": 6
+   },
+   "etkisiz_dunya": true,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 617.0,
+     "rakip_medyan": 259.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 617.0,
+     "rakip_medyan": 83.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": true,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "triggered",
+    "trigger_mult": 3.5
+   },
+   "etkisiz_dunya": true,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 431.0,
+     "rakip_medyan": 280.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 0,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 431.0,
+     "rakip_medyan": 92.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": true,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 0.2,
+    "alarm": "mixed",
+    "price_weight": 1.0,
+    "mix_bar": 5,
+    "mix_lookback": 12
+   },
+   "etkisiz_dunya": true,
+   "reps": 500,
+   "families": {
+    "A": {
+     "aile_reddi": 234,
+     "ana_ufuk_reddi": 172,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 124.0,
+     "rakip_medyan": 310.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 10,
+     "ana_ufuk_reddi": 4,
+     "sinanan_tekrar": 500,
+     "alarm_medyan": 124.0,
+     "rakip_medyan": 100.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": true,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 0.5,
+    "mix_bar": 5,
+    "mix_lookback": 12,
+    "vol_effect": 0.75,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 300,
+   "families": {
+    "A": {
+     "aile_reddi": 185,
+     "ana_ufuk_reddi": 76,
+     "sinanan_tekrar": 300,
+     "alarm_medyan": 606.0,
+     "rakip_medyan": 261.5,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 17,
+     "ana_ufuk_reddi": 0,
+     "sinanan_tekrar": 300,
+     "alarm_medyan": 606.0,
+     "rakip_medyan": 77.0,
+     "goreli_etki_medyan": null
+    }
+   }
+  },
+  {
+   "plan": "kiyas (A: range_rule, B: range_volume_rule)",
+   "skip_after_alarm": true,
+   "world": {
+    "event_type": "composite",
+    "n_days": 60,
+    "n_symbols": 12,
+    "event_rate": 1.0,
+    "alarm": "mixed",
+    "price_weight": 0.5,
+    "mix_bar": 5,
+    "mix_lookback": 12,
+    "vol_effect": 1.5,
+    "effect_bars": 30
+   },
+   "etkisiz_dunya": false,
+   "reps": 300,
+   "families": {
+    "A": {
+     "aile_reddi": 300,
+     "ana_ufuk_reddi": 299,
+     "sinanan_tekrar": 300,
+     "alarm_medyan": 606.0,
+     "rakip_medyan": 257.0,
+     "goreli_etki_medyan": null
+    },
+    "B": {
+     "aile_reddi": 130,
+     "ana_ufuk_reddi": 60,
+     "sinanan_tekrar": 300,
+     "alarm_medyan": 606.0,
+     "rakip_medyan": 69.5,
+     "goreli_etki_medyan": null
+    }
+   }
+  }
+ ],
+ "betik": "\"\"\"Matriks plani icin yanlis pozitif / guc olcumu (atilacak betik).\"\"\"\nimport sys, json, time, copy\nfrom multiprocessing import Pool\nfrom svk.contracts import validate_plan\nfrom svk.synth import make_world\nfrom svk.runner import analyze\n\ndef plan_for(kind):\n    p = {\"schema_version\": \"0.1-taslak\", \"plan_id\": \"mx-\" + kind, \"owner\": \"sim\", \"timezone\": \"Europe/Istanbul\",\n         \"signal_kind\": \"event\", \"bar_minutes\": 1, \"session\": {\"open\": \"10:00\", \"close\": \"18:00\"},\n         \"benchmark_symbol\": \"XU100\", \"families\": {\"A\": {\"alpha\": 0.05}}, \"hypotheses\": []}\n    H = {\"event_type\": \"composite\", \"horizons\": [5, 15, 30], \"primary\": 5, \"family\": \"A\"}\n    if kind == \"abs\":\n        p[\"hypotheses\"] = [{**H, \"id\": \"H1\", \"target\": \"abs_car_vs_control\", \"direction\": \"positive\", \"min_effect_rel\": 0.2}]\n    elif kind == \"abs0\":\n        p[\"hypotheses\"] = [{**H, \"id\": \"H1\", \"target\": \"abs_car_vs_control\", \"direction\": \"positive\"}]\n    elif kind == \"dir\":\n        p[\"hypotheses\"] = [{**H, \"id\": \"H2\", \"target\": \"car\", \"direction\": \"positive\"}]\n    else:\n        if kind == \"race2\": p[\"rival\"] = {\"skip_after_alarm\": True}\n        p[\"families\"][\"B\"] = {\"alpha\": 0.05}\n        p[\"hypotheses\"] = [{**H, \"id\": \"H3\", \"target\": \"abs_car_vs_control\", \"direction\": \"positive\", \"versus\": \"range_rule\"},\n                           {**H, \"id\": \"H4\", \"target\": \"abs_car_vs_control\", \"direction\": \"positive\", \"versus\": \"range_volume_rule\", \"family\": \"B\"}]\n    return validate_plan(p)\n\ndef one(a):\n    kind, world, seed = a\n    plan = plan_for(kind)\n    panel, sig, _ = make_world(plan, world, seed)\n    try:\n        res = analyze(plan, panel, sig, light=True)\n    except Exception as e:\n        return {\"err\": repr(e)}\n    out = {}\n    for f in plan[\"families\"]:\n        ms = [m for m in res[\"members\"] if m[\"family\"] == f]\n        out[f] = {\"rej\": any(m[\"decision\"] == \"reject\" for m in ms),\n                  \"rej_any\": any(m[\"decision\"].startswith(\"reject\") for m in ms),\n                  \"prim\": any(m[\"primary\"] and m[\"decision\"] == \"reject\" for m in ms),\n                  \"tested\": any(m[\"status\"] == \"tested\" for m in ms)}\n        pm = next(m for m in ms if m[\"primary\"])\n        out[f][\"n\"] = pm[\"n\"]; out[f][\"nr\"] = (pm.get(\"versus\") or {}).get(\"n_rival\"); out[f][\"rel\"] = pm.get(\"effect_rel\")\n    out[\"origin\"] = [o[\"verdict\"] for o in res.get(\"origin\", [])]\n    return out\n\ndef run(kind, world, reps, seed=1, pool=None):\n    t = time.time()\n    rs = pool.map(one, [(kind, world, seed * 1_000_003 + i) for i in range(reps)], chunksize=4)\n    errs = [r for r in rs if \"err\" in r]; rs = [r for r in rs if \"err\" not in r]\n    row = {\"kind\": kind, \"world\": world, \"reps\": reps, \"errors\": len(errs), \"sec\": round(time.time() - t, 1), \"fam\": {}}\n    if errs: row[\"err0\"] = errs[0][\"err\"]\n    import numpy as np\n    for f in (rs[0] if rs else {}):\n        if f == \"origin\": continue\n        row[\"fam\"][f] = {\"reject\": sum(r[f][\"rej\"] for r in rs), \"reject_any\": sum(r[f][\"rej_any\"] for r in rs),\n                         \"primary\": sum(r[f][\"prim\"] for r in rs), \"tested\": sum(r[f][\"tested\"] for r in rs),\n                         \"n_med\": float(np.median([r[f][\"n\"] for r in rs])),\n                         \"nr_med\": None if rs[0][f][\"nr\"] is None else float(np.median([r[f][\"nr\"] for r in rs])),\n                         \"rel_med\": None if rs[0][f][\"rel\"] is None else float(np.median([r[f][\"rel\"] or 0 for r in rs]))}\n    from collections import Counter\n    row[\"origin\"] = dict(Counter(v for r in rs for v in r[\"origin\"]))\n    return row\n\nBASE = {\"event_type\": \"composite\", \"n_days\": 60, \"n_symbols\": 12, \"event_rate\": 1.0}\nif __name__ == \"__main__\":\n    jobs = json.loads(sys.argv[1]); out = sys.argv[2]\n    with Pool(4) as pool:\n        for kind, w, reps in jobs:\n            row = run(kind, {**BASE, **w}, reps, pool=pool)\n            print(json.dumps(row), flush=True)\n            open(out, \"a\").write(json.dumps(row) + \"\\n\")\n"
+}

@@ -6,7 +6,11 @@ dosyalardır.
 
 ## 1. Kurulum ve ilk deneme (yaklaşık 10 dakika)
 
-Gerekli: Python 3.12 ya da üstü. İnternet yalnızca paket kurulumu için gerekir.
+Gerekli: Python 3.12 ya da üstü. İnternet yalnızca paket kurulumu için gerekir. İnternete kapalı
+makine için `python tools/cevrimdisi_paket.py --out paket --platform <hedef> --python <sürüm>`
+komutu, bağlantısı olan bir makinede kurulum klasörünü hazırlar; klasördeki `KURULUM.txt` ağ
+olmadan kurulum adımlarını verir. Matriks alarmına özel planlar, prova ve çalıştırma sırası
+`docs/matriks-uygulama.md` içindedir.
 
 ```
 python -m venv .venv
@@ -22,7 +26,8 @@ doğrudur: bu komut yöntem denetimini çalıştırmaz ve denetim eksikken koşu
 açın; eksiksiz görünmelidir. `--case score` ve `--case race` diğer iki örneği üretir (ikincisinin
 beklenen kararı `not_confirmed`).
 
-Kurulum bu sırayla temiz bir ortamda denendi (22 Aralık 2026, Linux, Python 3.13). Windows ve macOS
+Kurulum bu sırayla temiz bir ortamda denendi (22 Aralık 2026, Linux, Python 3.13; 23 Aralık 2026,
+macOS, Python 3.13). Çevrimdışı kurulum 28 Aralık 2026'da Linux'ta ağ kapalıyken denendi. Windows
 üzerinde henüz denenmedi; komutlardaki `.venv/bin/` Windows'ta `.venv\Scripts\` olur.
 
 ## 2. Kendi sinyalinizle ilk çalışma
@@ -44,6 +49,10 @@ Komutların tamamı `README.md` içindedir.
   hipotezin sonucu kanıt sayılmamalıdır.
 
 ## 4. Başlamadan önce yanıtlanması gereken sorular
+
+28 Aralık 2026'da 1-7 ve 9. sorular yanıtlandı; yanıtların araca nasıl işlendiği
+`docs/matriks-uygulama.md` bölüm 1'dedir. Açık kalanlar: veri boyutu (8), lisans (10), işlem
+maliyeti, alarm ve skor ayarlarının değiştiği kesin tarihler, işletim sistemi ve Python sürümü.
 
 Öncelik sırasıyla. İlk iki soru yanıtlanmadan alarm tarafındaki sonuçlar yorumlanamaz.
 

@@ -8,6 +8,9 @@ MCP bağlantısı üzerinden bir asistan tarafından da çağrılabilir.
 Depodaki bütün örnekler sentetiktir. Neyin kanıtlandığı, neyin beklediği
 [docs/kabul-tablosu.md](docs/kabul-tablosu.md) dosyasındadır.
 
+Matriks'in bileşik alarmı için hazırlanan planlar, kıyas kuralları ve çevrimdışı kurulum:
+[docs/matriks-uygulama.md](docs/matriks-uygulama.md).
+
 Araç hiçbir sisteme bağlanmaz, ağ çağrısı yapmaz. Tek bağlantı noktası dosya formatıdır:
 [docs/girdi-formati.md](docs/girdi-formati.md).
 

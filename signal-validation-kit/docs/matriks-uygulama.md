@@ -73,7 +73,8 @@ python examples/matriks/ornek_uret.py --out prova
 ```
 
 Dört rapor üretir. Beklenen kararlar: `mutlak` → `confirmed_unreliable`, `yon` →
-`confirmed_conditional`, `kiyas1` ve `kiyas2` → `not_confirmed`. Kurgusal alarmın yarısı fiyat
+`confirmed_conditional` (`--audit-reps 200` ile yöntem denetimi de çalışır ve karar `confirmed`
+olur; yaklaşık 15 dakika sürer), `kiyas1` ve `kiyas2` → `not_confirmed`. Kurgusal alarmın yarısı fiyat
 hareketinden türediği ve 5 dakikalık ufukta kıyas kurallarını geçecek kadar güçlü bir etki
 gömülmediği için bu sonuçlar doğrudur; prova, kurulumun ve dosya biçiminin çalıştığını gösterir.
 
@@ -97,7 +98,67 @@ dosyası verilmeden koşulsuz doğrulama çıkmaz.
 
 ## 4. Ölçülen sınırlar (sentetik)
 
-SONUCLAR
+Ölçüm düzeni: 1 dakikalık bar, 12 hisse, 60 işlem günü, hisse başına günde yaklaşık 1 alarm,
+ufuklar 5/15/30 dakika, ana ufuk 5 dakika. Her satırda bütün karar süreci (asgari örnek, Holm)
+baştan çalıştırıldı. Ham sayılar ve betik: `docs/kanit/sim-matriks-2026-12-28.json`.
+
+**Etkisiz dünyada yanlış doğrulama** (alarmın sonrasına hiçbir etki gömülmedi; kriter en fazla yüzde 5):
+
+| Plan | Dünya | Yanlış doğrulama |
+|---|---|---|
+| Mutlak, asgari etki sınırı olmadan | Rastgele zamanlı alarm | 23/1.000 (yüzde 2,3) |
+| Mutlak, asgari etki sınırı olmadan | Aynısı, oynaklık daha değişken | 13/1.000 |
+| Mutlak, yüzde 20 sınırıyla (teslim edilen plan) | Rastgele zamanlı alarm | 0/1.000 |
+| Mutlak, sınırsız | Alarmın yarısı fiyat hareketinden türüyor | **400/400** |
+| Yön | Rastgele zamanlı alarm | 32/1.000 (yüzde 3,2) |
+| Yön | Alarm fiyattan türüyor, yön etiketi tetikleyen hareketin yönü | 42/1.000 ve 39/1.000 |
+| Kıyas 1 ve Kıyas 2 | Rastgele zamanlı alarm | 0/500 ve 0/500 |
+| Kıyas 1 ve Kıyas 2 | Alarm, kıyas kuralının gürültülü hali (fiyat ağırlığı 0,6) | 0/500 ve 0/500 |
+| Kıyas 1 ve Kıyas 2 | Alarm tamamen aynı orandan türüyor, aynı sıklıkta | 1/500 ve 0/500 |
+| Kıyas 1 ve Kıyas 2 | Aynısı, oynaklık daha değişken | 0/500 ve 0/500 |
+| Kıyas 1 ve Kıyas 2 | Alarm başka bir fiyat penceresinden türüyor (tek bar) | 0/500 ve 0/500 |
+| Kıyas 1 ve Kıyas 2 (bilgi amaçlı) | Alarm aynı oranın daha seçici hali, beşte bir sıklıkta | **234/500 ve 10/500** |
+
+Okuma:
+
+- Dördüncü satır, düz ölçümün fiyattan türeyen bir alarmda neden tek başına kanıt sayılmadığını
+  gösterir: etki gömülmediği halde her denemede eşik geçiliyor. Araç bunu gerçek veride plasebo
+  testi ve alarm teşhisiyle yakalar ve kararı "güvenilmez" yapar (provada görülür).
+- Son satır yarışın sınırıdır: hiçbir fiyat dışı bilgisi olmayan, yalnızca Kıyas 1'in baktığı
+  oranın daha uç değerlerinde çalan bir alarm Kıyas 1'i denemelerin yaklaşık yarısında geçer.
+  Hacim koşullu Kıyas 2 bu duruma çok daha dayanıklıdır (500'de 10). Bu dünya yöntem denetiminde
+  bilgi amaçlı gösterilir, karara bağlanmaz.
+
+**Güç** (ana ufukta doğrulama oranı; etki alarmdan sonraki 30 dakikaya gömüldü):
+
+| Plan | Gömülü etki | Doğrulama |
+|---|---|---|
+| Mutlak, yüzde 20 sınırıyla | Oynaklık +%20 (tam sınırda) | 222/500 (yüzde 44) |
+| Mutlak, yüzde 20 sınırıyla | Oynaklık +%30 | 476/500 (yüzde 95) |
+| Mutlak, yüzde 20 sınırıyla | Oynaklık +%50 | 500/500 |
+| Yön | Dakikada 0,5 baz puan yönlü getiri | 497/500 |
+| Kıyas 1 | Oynaklık +%50 | 4/300 (yüzde 1) |
+| Kıyas 1 | Oynaklık +%75 | 76/300 (yüzde 25) |
+| Kıyas 1 | Oynaklık +%100 | 244/300 (yüzde 81) |
+| Kıyas 1 | Oynaklık +%150 | 299/300 |
+| Kıyas 2 | Oynaklık +%100 | 8/300 (yüzde 3) |
+| Kıyas 2 | Oynaklık +%150 | 60/300 (yüzde 20) |
+
+Okuma:
+
+- Düz ve yönlü sınamalar bu veri boyutunda güçlüdür.
+- Yarış zordur ve bu, sorunun kendisinden gelir: sentetik dünyada Kıyas 1 kuralından sonraki
+  5 dakikada mutlak hareket olağan düzeyin yaklaşık 2,4 katı, Kıyas 2'den sonra yaklaşık 3 katıdır
+  (prova verisinde ölçüldü; oynaklık kalıcı olduğu için). Alarm yarışı ancak kendi sonrasındaki hareket bundan büyükse
+  kazanır. Alarmın beklenen etkisi "olağan düzeyin yüzde 20 üstü" büyüklüğündeyse, gerçek veride
+  kıyas kurallarından sonraki hareket de sentetiktekine benzer büyüklükteyse yarışın kazanılması
+  beklenmez. Bu durumda sonuç "alarm işe yaramıyor" değil, "alarm bu kurallardan daha büyük bir
+  harekete işaret etmiyor" olarak okunmalıdır.
+- Yarışa bir düzeltme eklendi (`rival.skip_after_alarm`, açık): bir alarmın penceresi içinde çalan
+  kıyas sinyali yarışa alınmaz, çünkü alarmın gerçek etkisi kıyas kuralını da tetikler ve etki
+  rakibe yazılır. Düzeltmeden önce oynaklık +%100 iken Kıyas 1 yarışı 500 denemede 2 kez
+  kazanılıyordu; düzeltmeyle 300'de 244. Etkisiz dünyalardaki yanlış kazanç değişmedi (yukarıdaki
+  tablo düzeltmeyle ölçüldü).
 
 ## 5. Bu çalışmanın söyleyemeyeceği
 

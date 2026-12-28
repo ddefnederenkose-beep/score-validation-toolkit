@@ -53,7 +53,10 @@ DEFAULTS = {
     # sabit esikli kiyas kurali (versus: range_rule / range_volume_rule): rakip barin araligi
     # (yuksek - dusuk), onceki lookback_bars barin ortalamasinin range_mult katini asarsa; hacimli
     # kuralda ayrica barin hacmi onceki ortalamanin volume_mult katini asarsa
-    "rival": {"bar_minutes": 5, "lookback_bars": 12, "range_mult": 3.0, "volume_mult": 3.0},
+    "rival": {"bar_minutes": 5, "lookback_bars": 12, "range_mult": 3.0, "volume_mult": 3.0,
+              # alarmin kendi penceresi icinde (sinyal barindan sonra, en uzun ufuk bitene kadar) calan
+              # kiyas sinyali yarisa girmez: alarmin etkisi varsa o sinyal alarmin etkisini olcer
+              "skip_after_alarm": True},
 }
 
 
@@ -125,6 +128,8 @@ def validate_plan(plan: dict, *, legacy: bool = False) -> dict:
     for key in ("range_mult", "volume_mult"):
         if isinstance(rv[key], bool) or not isinstance(rv[key], (int, float)) or rv[key] <= 0:
             raise PlanError(f"rival.{key} pozitif bir sayi olmali")
+    if not isinstance(rv["skip_after_alarm"], bool):
+        raise PlanError("rival.skip_after_alarm true ya da false olmali")
     rp = p["report"]
     if isinstance(rp["open_minutes"], bool) or not isinstance(rp["open_minutes"], int) or rp["open_minutes"] < 0:
         raise PlanError("report.open_minutes sifir ya da pozitif tam sayi (dakika) olmali")

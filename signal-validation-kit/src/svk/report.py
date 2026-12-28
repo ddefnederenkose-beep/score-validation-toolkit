@@ -158,7 +158,7 @@ def _power_svg(pc):
         out.append(f'<line x1="{L}" y1="{y(p):.1f}" x2="{W - 110}" y2="{y(p):.1f}" stroke="#d9dee4"/>'
                    f'<text x="{L - 6}" y="{y(p) + 4:.1f}" font-size="12" text-anchor="end" fill="#5b6672">%{int(p * 100)}</text>')
     for e in effs:
-        out.append(f'<text x="{x(e):.1f}" y="{H - 18}" font-size="12" text-anchor="middle" fill="#5b6672">{_num(e, 2)}</text>')
+        out.append(f'<text x="{x(e):.1f}" y="{H - 18}" font-size="12" text-anchor="middle" fill="#5b6672">{_num(e, 2 if abs(e) >= 0.01 else 5)}</text>')
     out.append(f'<text x="{(L + W - 110) / 2}" y="{H - 2}" font-size="12" text-anchor="middle" fill="#5b6672">gömülü etki ({E(pc["param"])})</text>')
     for i, d in enumerate(days):
         pts = [(x(r["effect"]), y(r["power"])) for r in rows if r["n_days"] == d]
@@ -187,7 +187,9 @@ def _audit_html(a):
                 _Raw(f'<span class="pill {stat[r["statistical"]][1]}">{stat[r["statistical"]][0]}</span>')]
 
     cols = ["Tekrar", "Yanlış ret", "Oran", "Kriter", "Kabul kriteri", "%95 aralık", "İstatistiksel durum"]
-    rows = [[name, f] + cells(r["false_rejects"], w["reps"], r["alpha"])
+    gw = a.get("gate_worlds") or list(a.get("null_worlds", {}))
+    rows = [[name if name in gw else name + " (bilgi amaçlı, karara bağlanmaz)", f, r.get("tested_reps", "–")]
+            + cells(r["false_rejects"], w["reps"], r["alpha"])
             for name, w in a.get("null_worlds", {}).items() for f, r in w["families"].items()]
     h = (f'<p>Etkisiz sentetik dünyalarda bütün karar süreci {E(str(a.get("label", "")))} tekrar edildi. Yanlış pozitif, '
          'ailede en az bir hipotezin doğrulanmış sayılmasıdır. İki soru ayrı yanıtlanır. <b>Kabul kriteri</b> kesin bir '
@@ -198,7 +200,9 @@ def _audit_html(a):
         h += (f'<p class="mut">Bu denetim şu plana ve yönteme bağlıdır: plan <code>{E(str(bd.get("plan_id")))}</code>, '
               f'özet <code>{E(str(bd.get("plan_sha256"))[:16])}…</code>, yöntem sürümü <code>{E(str(bd.get("method_version")))}</code>. '
               'Başka bir planın, sürümün ya da verinin denetimi kabul edilmez.</p>')
-    h += _table(["Etkisiz dünya", "Aile"] + cols, rows, (2, 3, 4, 5, 7))
+    h += _table(["Etkisiz dünya", "Aile", "Sınanan tekrar"] + cols, rows, (2, 3, 4, 5, 6, 8))
+    h += ('<p class="mut">Sınanan tekrar: ailede en az bir hipotezin yeterli veriyle gerçekten sınandığı tekrar sayısı. '
+          'Sınanmayan tekrar yanlış doğrulama üretemez; bu sayı düşükse sayım kanıt sayılmaz ve denetim yapılmamış kabul edilir.</p>')
     if a.get("data_placebo"):
         dp = a["data_placebo"]
         prow = [[f] + cells(r["false_rejects"], dp["reps"], r["alpha"]) for f, r in dp["families"].items()]
@@ -212,7 +216,7 @@ def _audit_html(a):
     if a.get("power"):
         h += "<h3>Güç eğrisi</h3><p>Ana ufukta, düzeltmeden sonra doğrulama oranı. Hedef güç %80.</p>" + _power_svg(a["power"])
         h += _table(["Gün", "Etki", "Güç", "%95 aralık"],
-                    [[r["n_days"], _num(r["effect"], 2), _pct(r["power"]), f'{_pct(r["ci"][0])} – {_pct(r["ci"][1])}']
+                    [[r["n_days"], _num(r["effect"], 2 if abs(r["effect"]) >= 0.01 else 5), _pct(r["power"]), f'{_pct(r["ci"][0])} – {_pct(r["ci"][1])}']
                      for r in a["power"]["rows"]], (0, 1, 2, 3))
     return h
 
@@ -702,7 +706,12 @@ def render(res: dict) -> str:
                             if rule == "range_volume_rule" else "")
                          + ' kural çalar. Kural bar kapandığında bilinir; ölçüm bir sonraki fiyat barından başlar. Eşik planda '
                          f'yazılıdır, veriye göre ayarlanmaz. Kuralın ham sinyal sayısı {v0.get("n_fired", "–")}; aynı hissede en uzun '
-                         'pencere bitmeden gelen yinelemeler alarmlardaki kuralla atılır.</p>')
+                         'pencere bitmeden gelen yinelemeler alarmlardaki kuralla atılır.'
+                         + (f' Bir alarmın penceresi içinde (alarmdan sonra, en uzun ufuk bitene kadar) çalan {v0.get("n_after_alarm", 0)} '
+                            'kıyas sinyali yarışa alınmadı: bu sinyaller alarmın işaret ettiği hareketin içindedir ve alarmın '
+                            'etkisini rakibe yazardı.' if plan["rival"].get("skip_after_alarm") else
+                            ' Alarmın penceresi içinde çalan kıyas sinyalleri de yarışa dahildir (planda böyle seçilmiş).')
+                         + '</p>')
             fixed = rule != "naive_trigger"
             head = ["Hipotez", "Ufuk (bar)", "Alarm sayısı", "Rakip sinyal sayısı",
                     "Alarma yakın rakip sinyal" if fixed else "Ortak bar", "Ayrışan olay", "Alarm etkisi", "Rakip etkisi", "Fark"]

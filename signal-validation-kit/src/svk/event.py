@@ -252,6 +252,12 @@ def fixed_rival_events(grid: Grid, ev: pd.DataFrame, kmax: int, plan: dict, with
     sonraki bardir (alarmlarla ayni giris kurali). Ayni hissede, onceki tutulan sinyalin en uzun
     penceresi bitmeden gelen sinyal atilir (alarmlarla ayni ortusme kurali).
 
+    ``rival.skip_after_alarm`` aciksa (varsayilan), analize giren bir alarmin sinyal barindan sonra
+    ve en uzun penceresi bitmeden calan kiyas sinyali yarisa girmez. Boyle bir sinyal alarmin isaret
+    ettigi hareketin icindedir; alarmin gercek bir etkisi varsa onu rakibe yazar ve yarisi alarmin
+    aleyhine bozar (olcum: etki iki katken guc binde 4; kural acikken yuzde 81). Kural yalnizca alarm
+    ve kiyas sinyallerinin zamanina bakar, sonuclara bakmaz.
+
     Yalnizca alarm ani ve oncesindeki fiyatlara bakar; sonuclara bakmaz. Evren: sinyal
     dosyasinda analize giren en az bir alarmi olan hisseler."""
     p, rv = grid.p, plan["rival"]
@@ -298,6 +304,16 @@ def fixed_rival_events(grid: Grid, ev: pd.DataFrame, kmax: int, plan: dict, with
         if ca + 1 < p.bars_on(ri):                       # giris bari seansin icinde kalmali
             rows.append((syms[si], ri, ca))
     rows.sort(key=lambda t: (t[0], t[1], t[2]))
+    info["n_after_alarm"] = 0
+    if rv.get("skip_after_alarm"):
+        # alarmin kendi penceresi icinde calan kiyas sinyali, alarmin isaret ettigi hareketin
+        # parcasidir: alarmin etkisi varsa onu rakibe yazar. Bu sinyaller yarisa girmez.
+        win = {}
+        for s, r, ca, ce in zip(okev["s"], okev["row"], okev["ca"], okev["ce"]):
+            win.setdefault((int(s), int(r)), []).append((int(ca), int(ce) + kmax))
+        kept = [t for t in rows if not any(a < t[2] < b for a, b in win.get((int(t[0]), int(t[1])), ()))]
+        info["n_after_alarm"] = len(rows) - len(kept)
+        rows = kept
     out, last = [], {}
     for s, r, ca in rows:
         if (s, r) in last and ca + 1 < last[(s, r)]:

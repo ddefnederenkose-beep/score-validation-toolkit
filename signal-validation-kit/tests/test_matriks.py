@@ -387,8 +387,9 @@ def _race_plan(rules=("range_rule", "range_volume_rule"), **rival):
     return validate_plan(p)
 
 
-def _brute_rule(panel, syms, kmax, *, m=5, n=12, mult=3.0, vmult=None):
-    """event.py'den bagimsiz, dongulerle: kuralin caldigi (sembol, gun, sinyal bari) listesi."""
+def _brute_rule(panel, syms, kmax, *, m=5, n=12, mult=3.0, vmult=None, alarms=None):
+    """event.py'den bagimsiz, dongulerle: kuralin caldigi (sembol, gun, sinyal bari) listesi.
+    alarms verilirse (sembol, gun, sinyal bari) alarmlarinin penceresi icindeki sinyaller atilir."""
     C = panel.c.shape[2]
     out = []
     for s in syms:
@@ -408,6 +409,8 @@ def _brute_rule(panel, syms, kmax, *, m=5, n=12, mult=3.0, vmult=None):
                     fire = np.isfinite(pv).all() and np.isfinite(vols[j]) and np.mean(pv) > 0 and vols[j] > vmult * np.mean(pv)
                 ca = (j + 1) * m - 1
                 if not fire or ca + 1 >= lim:
+                    continue
+                if alarms and any(s2 == s and r2 == r and a < ca < a + 1 + kmax for s2, r2, a in alarms):
                     continue
                 if last_end is not None and ca + 1 < last_end:
                     continue
@@ -436,13 +439,35 @@ def test_fixed_rival_equals_brute_force(mixed_world, with_volume):
     grid.mark_events(ev, 30)
     rival, info = fixed_rival_events(grid, ev, 30, plan, with_volume)
     syms = sorted(set(ev.loc[ev["reason"] == "", "s"]))
-    want = _brute_rule(panel, syms, 30, vmult=3.0 if with_volume else None)
+    want = _brute_rule(panel, syms, 30, vmult=3.0 if with_volume else None, alarms=list(zip(*[ev.loc[ev["reason"] == "", c] for c in ("s", "row", "ca")])))
+    assert info["n_after_alarm"] > 0
     got = list(zip(rival["s"], rival["row"], rival["ca"]))
     assert len(want) > (5 if with_volume else 40)
     assert got == want
     assert (rival["ce"] == rival["ca"] + 1).all() and (rival["ca"] % 5 == 4).all()
     assert info["range_mult"] == 3.0 and info["lookback_bars"] == 12 and (("volume_mult" in info) == with_volume)
     assert plan["benchmark_symbol"] not in {panel.symbols[s] for s in rival["s"]}
+
+
+def test_rival_signals_inside_alarm_window_are_skipped_only_when_asked(mixed_world):
+    from svk.event import fixed_rival_events
+    _, panel, sig = mixed_world
+    on, off = _race_plan(), _race_plan(skip_after_alarm=False)
+    assert on["rival"]["skip_after_alarm"] is True                       # varsayilan: acik
+    ev = drop_overlaps(locate(sig, panel, on), 30)
+    syms = sorted(set(ev.loc[ev["reason"] == "", "s"]))
+    r_on, i_on = fixed_rival_events(Grid(panel, on), ev, 30, on, False)
+    r_off, i_off = fixed_rival_events(Grid(panel, off), ev, 30, off, False)
+    assert list(zip(r_off["s"], r_off["row"], r_off["ca"])) == _brute_rule(panel, syms, 30) and i_off["n_after_alarm"] == 0
+    al = {}
+    for s, r, ca in zip(*[ev.loc[ev["reason"] == "", c] for c in ("s", "row", "ca")]):
+        al.setdefault((s, r), []).append(ca)
+    inside = lambda d: [any(a < ca < a + 31 for a in al.get((s, r), ())) for s, r, ca in zip(d["s"], d["row"], d["ca"])]  # noqa: E731
+    assert not any(inside(r_on)) and sum(inside(r_off)) > 5
+    # alarmla ayni barda ya da alarmdan once calan kiyas sinyali kalir
+    assert any(ca in al.get((s, r), ()) or any(ca < a for a in al.get((s, r), ())) for s, r, ca in zip(r_on["s"], r_on["row"], r_on["ca"]))
+    with pytest.raises(PlanError):
+        _race_plan(skip_after_alarm="evet")
 
 
 def test_fixed_rival_other_parameters(mixed_world):
@@ -454,7 +479,7 @@ def test_fixed_rival_other_parameters(mixed_world):
     for wv in (False, True):
         rival, _ = fixed_rival_events(grid, ev, 30, plan, wv)
         want = _brute_rule(panel, sorted(set(ev.loc[ev["reason"] == "", "s"])), 30, m=10, n=6, mult=2.0,
-                           vmult=1.5 if wv else None)
+                           vmult=1.5 if wv else None, alarms=list(zip(*[ev.loc[ev["reason"] == "", c] for c in ("s", "row", "ca")])))
         assert list(zip(rival["s"], rival["row"], rival["ca"])) == want and len(want) > 30
 
 
@@ -473,7 +498,7 @@ def test_fixed_rival_respects_half_day(mixed_world):
     rival, _ = fixed_rival_events(grid, ev, 30, plan, False)
     d12 = rival[rival["row"] == 12]
     assert (d12["ce"] < 180).all()
-    assert list(zip(rival["s"], rival["row"], rival["ca"])) == _brute_rule(p2, sorted(set(ev.loc[ev["reason"] == "", "s"])), 30)
+    assert list(zip(rival["s"], rival["row"], rival["ca"])) == _brute_rule(p2, sorted(set(ev.loc[ev["reason"] == "", "s"])), 30, alarms=list(zip(*[ev.loc[ev["reason"] == "", c] for c in ("s", "row", "ca")])))
 
 
 def test_alarm_identical_to_rule_is_not_confirmed(mixed_world):
@@ -482,7 +507,7 @@ def test_alarm_identical_to_rule_is_not_confirmed(mixed_world):
     plan, panel, sig = mixed_world
     grid = Grid(panel, plan)
     ev = drop_overlaps(locate(sig, panel, plan), 30)
-    rival, _ = fixed_rival_events(grid, ev, 30, plan, False)
+    rival, _ = fixed_rival_events(grid, ev, 30, _race_plan(skip_after_alarm=False), False)    # kuralin butun sinyalleri
     ts = [(pd.Timestamp(panel.days[r]) + pd.Timedelta(minutes=600 + int(ca), seconds=20)).tz_localize("Europe/Istanbul")
           for r, ca in zip(rival["row"], rival["ca"])]
     clone = pd.DataFrame({"ts": ts, "symbol": [panel.symbols[s] for s in rival["s"]], "event_type": "composite",
@@ -491,9 +516,10 @@ def test_alarm_identical_to_rule_is_not_confirmed(mixed_world):
     res = analyze(_race_plan(rules=("range_rule",)), panel, clone.sort_values(["ts", "symbol"]).reset_index(drop=True), light=True)
     for m in (x for x in res["members"] if x["hypothesis"] == "H3"):
         v = m["versus"]
-        assert v["rule"] == "range_rule" and v["same_rule"] and v["n_alarm_only"] == 0
+        # alarm-only kalanlar: sinyal bari onceki alarmin penceresinin son barina dusen birkac kural sinyali
+        assert v["rule"] == "range_rule" and v["same_rule"] and v["n_alarm_only"] < 20
         assert v["shared"] == v["n_rival"] and m["p"] == 1.0 and m["decision"] == "no_reject"
-        assert m["effect"] == pytest.approx(0.0, abs=1e-12)
+        assert abs(m["effect"]) < 0.1 * abs(v["effect_alarm"])
 
 
 def test_race_member_fields_and_shared_counts(mixed_world):
@@ -637,7 +663,7 @@ def test_default_audit_worlds_for_fixed_rules():
     plan = _race_plan(rules=("range_rule",))
     a = default_audit(plan, 2, 1, with_power=False)
     assert list(a["null_worlds"]) == ["Rastgele zamanlı alarm", "Kıyas kuralının gürültülü hali",
-                                      "Başka bir fiyat penceresinden türeyen alarm"]
+                                      "Kıyas kuralının daha seçici hali"]
     assert a["gate_worlds"] == ["Rastgele zamanlı alarm", "Kıyas kuralının gürültülü hali"]
     w = a["null_worlds"]["Kıyas kuralının gürültülü hali"]["world"]
     assert (w["alarm"], w["mix_bar"], w["mix_lookback"]) == ("mixed", 5, 12)
@@ -657,9 +683,9 @@ def test_gate_ignores_informational_world():
     row = lambda k: {"reps": 1000, "families": {"C": {"false_rejects": k}}}
     audit = {"gate_worlds": ["Rastgele zamanlı alarm", "Kıyas kuralının gürültülü hali"],
              "null_worlds": {"Rastgele zamanlı alarm": row(3), "Kıyas kuralının gürültülü hali": row(10),
-                             "Başka bir fiyat penceresinden türeyen alarm": row(900)}}
+                             "Kıyas kuralının daha seçici hali": row(900)}}
     c = [x for x in evaluate_gate(plan, {}, audit)["checks"] if "aile C" in x["label"]]
-    assert [x["status"] for x in c] == ["pass", "pass"] and not any("Başka" in x["label"] for x in c)
+    assert [x["status"] for x in c] == ["pass", "pass"] and not any("seçici" in x["label"] for x in c)
     audit["null_worlds"]["Kıyas kuralının gürültülü hali"] = row(200)
     assert evaluate_gate(plan, {}, audit)["status"] == "fail"
 
@@ -679,3 +705,25 @@ def test_matriks_example_plans_are_valid():
         seen[f.stem] = h
     assert seen["plan-mutlak"]["min_effect_rel"] == 0.2 and seen["plan-yon"]["target"] == "car"
     assert seen["plan-kiyas1"]["versus"] == "range_rule" and seen["plan-kiyas2"]["versus"] == "range_volume_rule"
+
+
+def test_audit_world_uses_plan_event_type_and_counts_tested():
+    """Denetim dunyasi planin olay turunu uretmeli; uretmezse hicbir sey sinanmaz ve sayim kanit olmaz."""
+    from svk.runner import evaluate_gate
+    from svk.simulation import fpr_audit, power_curve, world_for_plan
+    plan = _plan()
+    assert world_for_plan(plan, {})["event_type"] == "composite"
+    assert world_for_plan(plan, {"event_type": "x"})["event_type"] == "x"
+    a = fpr_audit(plan, {"n_days": 40, "n_symbols": 8, "event_rate": 1.0}, 3, 1)
+    assert a["families"]["A"]["tested_reps"] == 3 and a["families"]["B"]["tested_reps"] == 3
+    pc = power_curve(plan, {"n_symbols": 8, "event_rate": 1.0}, "vol_effect", [0.5], [40], 2, 1)
+    assert pc["rows"][0]["tested_reps"] == 2
+    # olay turu uyusmayan dunyada hicbir sey sinanmaz: kapi bunu "yapilmadi" sayar, "gecti" degil
+    b = fpr_audit(plan, {"n_days": 40, "n_symbols": 8, "event_type": "baska"}, 2, 1)
+    assert b["families"]["A"]["tested_reps"] == 0 and b["families"]["A"]["false_rejects"] == 0
+    fam = lambda t: {"false_rejects": 0, "tested_reps": t}     # noqa: E731
+    audit = {"null_worlds": {"Rastgele zamanlı alarm": {"reps": 1000, "families": {"A": fam(1000), "B": fam(12)}}}}
+    st = {c["label"]: c for c in evaluate_gate(plan, {}, audit)["checks"]}
+    assert st["Etkisiz sentetik dünya: Rastgele zamanlı alarm (aile A)"]["status"] == "pass"
+    bad = st["Etkisiz sentetik dünya: Rastgele zamanlı alarm (aile B)"]
+    assert bad["status"] == "not_run" and "12 tekrarda" in bad["detail"]

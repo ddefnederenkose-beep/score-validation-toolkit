@@ -27,25 +27,37 @@ def fpr_row(k: int, reps: int, alpha: float) -> dict:
             "statistical": "above" if lo > alpha else ("below" if hi < alpha else "consistent")}
 
 
+def world_for_plan(plan: dict, world: dict) -> dict:
+    """Sentetik dunyanin olay turunu planin sinadigi turle esler. Esleme olmazsa uretilen alarmlar
+    hicbir hipoteze girmez ve denetim hicbir sey sinamadan "0 yanlis dogrulama" verir."""
+    if plan["signal_kind"] == "event" and "event_type" not in world:
+        return {**world, "event_type": plan["hypotheses"][0]["event_type"]}
+    return world
+
+
 def _rep(plan, world, seed):
-    panel, sig, _ = make_world(plan, world, seed)
+    panel, sig, _ = make_world(plan, world_for_plan(plan, world), seed)
     return analyze(plan, panel, sig, light=True)
 
 
 def fpr_audit(plan: dict, world: dict, reps: int, seed: int) -> dict:
     """Etkisiz dunyada aile bazli yanlis pozitif orani ve %95 binom araligi."""
     fams = {f: 0 for f in plan["families"]}
+    ftested = {f: 0 for f in plan["families"]}
     prim = 0
     tested = 0
     for i in range(reps):
         res = _rep(plan, world, seed * 1_000_003 + i)
         for f in fams:
             fams[f] += any(m["family"] == f and m["decision"].startswith("reject") for m in res["members"])
+            ftested[f] += any(m["family"] == f and m["status"] == "tested" for m in res["members"])
         prim += any(m["primary"] and m["decision"].startswith("reject") for m in res["members"])
         tested += any(m["status"] == "tested" for m in res["members"])
     out = {"world": world, "reps": reps, "seed": seed, "tested_reps": tested, "families": {}}
     for f, k in fams.items():
-        out["families"][f] = fpr_row(k, reps, plan["families"][f]["alpha"])
+        # tested_reps: ailede en az bir hipotezin gercekten sinandigi tekrar sayisi. Sinanmayan
+        # tekrar yanlis dogrulama uretemez; boyle tekrarlarla dolu bir denetim kanit degildir.
+        out["families"][f] = {**fpr_row(k, reps, plan["families"][f]["alpha"]), "tested_reps": ftested[f]}
     out["primary_rate"] = prim / reps
     return out
 
@@ -57,12 +69,13 @@ def power_curve(plan: dict, world: dict, param: str, values: list[float], days: 
     for d in days:
         for v in values:
             w = {**world, param: v, "n_days": d}
-            k = 0
+            k = nt = 0
             for i in range(reps):
                 res = _rep(plan, w, seed * 1_000_003 + i)
                 k += any(m["primary"] and m["decision"] == "reject" for m in res["members"])
+                nt += any(m["primary"] and m["status"] == "tested" for m in res["members"])
             lo, hi = binom_ci(k, reps)
-            rows.append({"n_days": d, "effect": v, "power": k / reps, "ci": [lo, hi]})
+            rows.append({"n_days": d, "effect": v, "power": k / reps, "ci": [lo, hi], "tested_reps": nt})
     return {"param": param, "reps": reps, "seed": seed, "rows": rows}
 
 

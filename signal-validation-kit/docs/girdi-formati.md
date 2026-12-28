@@ -178,7 +178,8 @@ ve alt dönemlerin hangi tarihlerde bölüneceği (boşsa veri iki yarıya böl�
 Betimleyicidir: p değeri hesaplanmaz, karara girmez.
 
 İsteğe bağlı `versus: "range_rule"` ya da `"range_volume_rule"` (sabit eşikli kıyas kuralı) ve
-plan alanı `rival`: `{"bar_minutes": 5, "lookback_bars": 12, "range_mult": 3.0, "volume_mult": 3.0}`.
+plan alanı `rival`: `{"bar_minutes": 5, "lookback_bars": 12, "range_mult": 3.0, "volume_mult": 3.0,
+"skip_after_alarm": true}`.
 `range_rule`: `bar_minutes` uzunluğundaki barın aralığı (en yüksek eksi en düşük), aynı seanstaki
 önceki `lookback_bars` barın ortalama aralığının `range_mult` katını aşarsa kural çalar.
 `range_volume_rule`: buna ek olarak barın hacmi önceki barların ortalama hacminin `volume_mult`
@@ -187,6 +188,12 @@ bar kapandığında bilinir ve ölçüm bir sonraki fiyat barından başlar. Eş
 veriye göre ayarlanmaz. Kural yalnızca en az bir alarmı olan hisselerde aranır ve alarmlarla aynı
 yineleme kuralına tabidir. Kuralın sinyal sayısı `min_events` altında kalırsa sonuç "yetersiz
 veri"dir; iki taraf da neredeyse aynı anlarda çalıyorsa p değeri 1 yazılır.
+`skip_after_alarm` (varsayılan açık): analize giren bir alarmın sinyal barından sonra ve en uzun
+ufku bitmeden çalan kıyas sinyali yarışa alınmaz. Böyle bir sinyal alarmın işaret ettiği hareketin
+içindedir; alarmın gerçek bir etkisi varsa onu rakibe yazar. Kural yalnızca sinyallerin zamanına
+bakar. Ölçüm (`docs/kanit/sim-matriks-2026-12-28.json`): bu kural olmadan, alarm sonrası hareket
+iki katına çıksa bile yarış 500 denemede 2 kez kazanılıyordu; kuralla 300 denemede 244 kez. Etkisiz
+dünyalarda yanlış kazanç kuralla da en fazla 500'de 1.
 
 İsteğe bağlı `versus: "naive_trigger"` (yalnızca gün içi olay verisi, kontrollü hedefler): etki,
 alarmın tek başına ölçüsü yerine basit bir rakip kurala göre farkı olur. Rakip kural, bir barın
