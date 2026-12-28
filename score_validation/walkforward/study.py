@@ -58,6 +58,12 @@ def snapshot_panel(records: list[dict], plan: dict) -> pd.DataFrame:
     The second rule matters for sources whose ``date`` is the time a score was *produced*
     (a database): a score fetched the next morning is not walk-forward. Of several snapshots,
     the last observed one is kept.
+
+    ``sample.exceptions`` lists single snapshots, each named by ``asof`` and the exact
+    ``observed_at`` string in the ledger, that an amended plan admits although they break the
+    three timing rules above (for example a reading taken after midnight when the scheduled one
+    failed). Nothing else about them is relaxed: ticker list and date range still apply. Each
+    exception must say why in ``reason``; an exception that matches no record changes nothing.
     """
     s = plan["sample"]
     rows = [r for r in records if "event_key" in r and "observed_at" in r]
@@ -67,6 +73,12 @@ def snapshot_panel(records: list[dict], plan: dict) -> pd.DataFrame:
     df["observed"] = pd.to_datetime(df["observed_at"])
     df["date"] = pd.to_datetime(df["asof"]).dt.normalize()
     keep = pd.Series(True, index=df.index)
+    admitted = pd.Series(False, index=df.index)
+    for ex in s.get("exceptions") or []:
+        if not ex.get("reason"):
+            raise ValueError(f"plan exception {ex!r} has no 'reason'")
+        admitted |= ((df["date"] == pd.Timestamp(ex["asof"]))
+                     & (df["observed_at"].astype(str) == str(ex["observed_at"])))
     if s.get("same_day_only", True):
         keep &= df["observed"].dt.normalize() == df["date"]
     if s.get("min_observed_time"):
@@ -79,6 +91,7 @@ def snapshot_panel(records: list[dict], plan: dict) -> pd.DataFrame:
                       .dt.tz_localize(None).dt.normalize())
         lag = (logged_day - df["date"]).dt.days
         keep &= (lag >= 0) & (lag <= int(s.get("max_log_lag_days", 0)))
+    keep |= admitted
     if s.get("tickers"):
         keep &= df["ticker"].isin(list(s["tickers"]))
     if s.get("first_asof"):

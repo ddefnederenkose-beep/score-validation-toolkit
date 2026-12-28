@@ -58,6 +58,29 @@ def test_snapshot_rules_drop_intraday_overnight_and_late_reads():
     assert snap["x"].tolist() == [3.0, 5.0]
 
 
+def test_plan_exceptions_admit_only_the_named_snapshot():
+    recs = [
+        rec("2026-12-23", "2026-12-23 23:09", "A", "x", 1.0, "2026-12-23T20:10:00+00:00"),
+        rec("2026-12-24", "2026-12-25 02:56", "A", "x", 2.0, "2026-12-28T20:40:00+00:00"),
+        rec("2026-12-25", "2026-12-26 04:42", "A", "x", 3.0, "2026-12-28T20:40:00+00:00"),
+        rec("2026-12-25", "2026-12-26 09:00", "A", "x", 9.0, "2026-12-28T20:40:00+00:00"),  # not named
+    ]
+    base = {**PLAN, "timezone": "Europe/Istanbul",
+            "sample": {**PLAN["sample"], "first_asof": "2026-12-01", "min_names": 1}}
+    assert snapshot_panel(recs, base)["x"].tolist() == [1.0]
+    ex = [{"asof": "2026-12-24", "observed_at": "2026-12-25 02:56", "reason": "late read"},
+          {"asof": "2026-12-25", "observed_at": "2026-12-26 04:42", "reason": "phone screenshots"}]
+    amended = {**base, "sample": {**base["sample"], "exceptions": ex}}
+    snap = snapshot_panel(recs, amended)
+    assert snap["date"].dt.strftime("%Y-%m-%d").tolist() == ["2026-12-23", "2026-12-24", "2026-12-25"]
+    assert snap["x"].tolist() == [1.0, 2.0, 3.0]
+    other = {**amended, "sample": {**amended["sample"], "tickers": ["B"]}}
+    assert snapshot_panel(recs, other).empty
+    with pytest.raises(ValueError):
+        snapshot_panel(recs, {**base, "sample": {**base["sample"],
+                                                 "exceptions": [{"asof": "2026-12-24", "observed_at": "x"}]}})
+
+
 def test_snapshot_written_to_the_ledger_a_day_late_does_not_count():
     """A database source stamps the time a score was produced; fetching it the next morning
     must not make it walk-forward."""
