@@ -251,6 +251,20 @@ olay türüyle üretilir; ayrıca her aile için "sınanan tekrar" sayılır ve 
 `tests/test_matriks.py::test_audit_world_uses_plan_event_type_and_counts_tested`. Örnek planlar
 `anomaly` türünü kullandığı için önceki örnek sonuçlar etkilenmedi.
 
+Aynı gün dış incelemede bulunan üç tutarsızlık (üçü de kaynak koddan doğrulandı ve düzeltildi):
+
+1. Yanlış doğrulama oranı komut satırı ve JSON'da toplam tekrar, karar kapısında sınanan tekrar
+   üzerinden hesaplanıyordu. Artık tek bir işlev (`simulation.audit_row`) dört yerde de kullanılır;
+   payda her yerde sınanan tekrar sayısıdır.
+2. Hiçbir tekrarın sınanmadığı denetimi karar kapısı engelliyor, ama HTML tablosu ve komut satırı
+   "%0, kriter karşılandı" gösterebiliyordu. Artık oran yazılmaz, durum "Sınanmadı"dır.
+3. Denetim sayımı `reject_below_min_effect` kararını da yanlış doğrulama sayıyordu; ana analiz bunu
+   doğrulama saymaz. Sayım artık ana analizle aynı kuralı kullanır (`simulation.is_confirmation`).
+
+Kanıt: `tests/test_matriks.py::test_audit_rate_is_the_same_everywhere`,
+`::test_empty_audit_never_looks_passed`, `::test_below_min_effect_is_not_counted_as_false_confirmation`
+(beşi de düzeltmeden önceki kodda kalır). Test paketi 166 geçti.
+
 ## Henüz yapılmayanlar
 
 Gerçek Quantex verisiyle tekrar (madde 02), kurum devri (madde 06), paketin lisansı, Windows'ta

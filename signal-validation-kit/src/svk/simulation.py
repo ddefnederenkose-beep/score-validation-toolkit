@@ -27,6 +27,31 @@ def fpr_row(k: int, reps: int, alpha: float) -> dict:
             "statistical": "above" if lo > alpha else ("below" if hi < alpha else "consistent")}
 
 
+def audit_row(k: int, reps: int, alpha: float, tested: int | None = None) -> dict:
+    """Bir denetim sayiminin TEK yorumu: komut satiri, JSON, HTML rapor ve karar kapisi bunu kullanir.
+
+    Payda, ailede en az bir hipotezin gercekten sinandigi tekrar sayisidir (``tested``); sinanmayan
+    tekrar yanlis dogrulama uretemez. ``tested`` bilinmiyorsa (kesit ici karistirma) payda toplam
+    tekrardir. Hicbir tekrar sinanmadiysa oran hesaplanmaz ve kriter 'not_tested' olur: bos bir
+    denetim hicbir yerde "kriter karsilandi" gorunmez."""
+    den = int(reps) if tested is None else int(tested)
+    if den <= 0:
+        row = {"false_rejects": int(k), "rate": None, "ci": None, "alpha": alpha,
+               "criterion": "not_tested", "statistical": "not_tested"}
+    else:
+        row = fpr_row(int(k), den, alpha)
+    row["denominator"] = den
+    if tested is not None:
+        row["tested_reps"] = int(tested)
+    return row
+
+
+def is_confirmation(m: dict) -> bool:
+    """Bir uyenin dogrulama sayilip sayilmadigi: ana analizle ayni kural. Istatistiksel esigi gecen
+    ama planin asgari etkisinin altinda kalan sonuc (reject_below_min_effect) dogrulama degildir."""
+    return m["decision"] == "reject"
+
+
 def world_for_plan(plan: dict, world: dict) -> dict:
     """Sentetik dunyanin olay turunu planin sinadigi turle esler. Esleme olmazsa uretilen alarmlar
     hicbir hipoteze girmez ve denetim hicbir sey sinamadan "0 yanlis dogrulama" verir."""
@@ -49,15 +74,15 @@ def fpr_audit(plan: dict, world: dict, reps: int, seed: int) -> dict:
     for i in range(reps):
         res = _rep(plan, world, seed * 1_000_003 + i)
         for f in fams:
-            fams[f] += any(m["family"] == f and m["decision"].startswith("reject") for m in res["members"])
+            fams[f] += any(m["family"] == f and is_confirmation(m) for m in res["members"])
             ftested[f] += any(m["family"] == f and m["status"] == "tested" for m in res["members"])
-        prim += any(m["primary"] and m["decision"].startswith("reject") for m in res["members"])
+        prim += any(m["primary"] and is_confirmation(m) for m in res["members"])
         tested += any(m["status"] == "tested" for m in res["members"])
     out = {"world": world, "reps": reps, "seed": seed, "tested_reps": tested, "families": {}}
     for f, k in fams.items():
         # tested_reps: ailede en az bir hipotezin gercekten sinandigi tekrar sayisi. Sinanmayan
         # tekrar yanlis dogrulama uretemez; boyle tekrarlarla dolu bir denetim kanit degildir.
-        out["families"][f] = {**fpr_row(k, reps, plan["families"][f]["alpha"]), "tested_reps": ftested[f]}
+        out["families"][f] = audit_row(k, reps, plan["families"][f]["alpha"], ftested[f])
     out["primary_rate"] = prim / reps
     return out
 
@@ -92,6 +117,7 @@ def shuffle_audit(plan: dict, panel, sig, reps: int, seed: int) -> dict:
         raise ValueError("kesit ici karistirma yalnizca skor verisinde tanimlidir")
     rng = np.random.default_rng(seed)
     fams = {f: 0 for f in plan["families"]}
+    ftested = {f: 0 for f in plan["families"]}
     groups = list(sig.groupby("ts").indices.values())
     base = sig["value"].to_numpy()
     for _ in range(reps):
@@ -100,8 +126,9 @@ def shuffle_audit(plan: dict, panel, sig, reps: int, seed: int) -> dict:
             v[idx] = rng.permutation(v[idx])
         res = analyze(plan, panel, sig.assign(value=v), light=True)
         for f in fams:
-            fams[f] += any(m["family"] == f and m["decision"].startswith("reject") for m in res["members"])
+            fams[f] += any(m["family"] == f and is_confirmation(m) for m in res["members"])
+            ftested[f] += any(m["family"] == f and m["status"] == "tested" for m in res["members"])
     out = {"reps": reps, "seed": seed, "families": {}}
     for f, k in fams.items():
-        out["families"][f] = fpr_row(k, reps, plan["families"][f]["alpha"])
+        out["families"][f] = audit_row(k, reps, plan["families"][f]["alpha"], ftested[f])
     return out

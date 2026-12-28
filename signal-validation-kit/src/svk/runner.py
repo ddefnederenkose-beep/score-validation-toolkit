@@ -52,16 +52,16 @@ def _event_placebos(grid, ev, h, plan) -> list[dict]:
 def _fpr_check(code, label, k, reps, alpha, min_reps, tested=None):
     """Bir yanlis dogrulama sayimini kapi satirina cevirir. Dosyadaki oran ve aralik alanlarina
     guvenilmez; sayimdan yeniden hesaplanir."""
-    from .simulation import fpr_row
-    if tested is not None and min_reps <= int(tested) < int(reps):
-        reps = int(tested)          # oran, gercekten sinanan tekrarlar uzerinden hesaplanir
-    r = fpr_row(int(k), int(reps), alpha)
-    base = f'{r["false_rejects"]}/{reps} = %{r["rate"] * 100:.1f} (kriter %{alpha * 100:g}; %95 aralık %{r["ci"][0] * 100:.1f} – %{r["ci"][1] * 100:.1f})'
-    if reps < min_reps:
+    from .simulation import audit_row
+    r = audit_row(int(k), int(reps), alpha, tested)     # komut satiri ve raporla ayni payda, ayni yorum
+    den = r["denominator"]
+    base = (f'{r["false_rejects"]}/{den} = %{r["rate"] * 100:.1f} (kriter %{alpha * 100:g}; %95 aralık '
+            f'%{r["ci"][0] * 100:.1f} – %{r["ci"][1] * 100:.1f})' if den else "Oran hesaplanamadı.")
+    if int(reps) < min_reps:
         status, why = "not_run", f"Tekrar sayısı yetersiz: en az {min_reps} gerekir. "
-    elif tested is not None and int(tested) < min_reps:
+    elif den < max(min_reps, 1):
         # sinanmayan tekrar yanlis dogrulama uretemez: "0 yanlis dogrulama" burada kanit degildir
-        status, why = "not_run", (f"Denetim dünyasında bu aile yalnızca {int(tested)} tekrarda sınanabildi "
+        status, why = "not_run", (f"Denetim dünyasında bu aile yalnızca {den} tekrarda sınanabildi "
                                   f"(en az {min_reps} gerekir); kalanlarda veri yetersiz kaldı. Sayım kanıt sayılmaz. ")
     elif r["statistical"] == "above":
         status, why = "fail", "Aralığın tamamı kriterin üstünde: yöntem bu dünyada fazla doğruluyor. "
@@ -144,7 +144,8 @@ def evaluate_gate(plan: dict, res: dict, audit: dict | None) -> dict:
             if fam in fams:
                 got.add(fam)
                 checks.append(_fpr_check("DATA_SHUFFLE", f"Kendi veride kesit içi karıştırma (aile {fam})",
-                                         r["false_rejects"], dp["reps"], fams[fam]["alpha"], g["min_audit_reps"]))
+                                         r["false_rejects"], dp["reps"], fams[fam]["alpha"], g["min_audit_reps"],
+                                         r.get("tested_reps")))
         for fam in fams:
             if fam not in got:
                 checks.append({"code": "DATA_SHUFFLE", "label": f"Kendi veride kesit içi karıştırma (aile {fam})",
@@ -371,7 +372,7 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placeb
             if m["decision"] == "reject" and mr is not None and (
                     m.get("effect_rel") is None or abs(m["effect_rel"]) < mr):
                 m["decision"] = "reject_below_min_effect"
-    out = {"members": members, "any_reject": any(m["decision"].startswith("reject") for m in members),
+    out = {"members": members, "any_reject": any(m["decision"] == "reject" for m in members),
            "placebo": placebos, "origin": list(origin.values())}
     if light:
         return out

@@ -731,3 +731,85 @@ def test_audit_world_uses_plan_event_type_and_counts_tested():
     audit["null_worlds"]["Rastgele zamanlı alarm"]["families"]["B"] = {"false_rejects": 30, "tested_reps": 500}
     c = [x for x in evaluate_gate(plan, {}, audit)["checks"] if "aile B" in x["label"]][0]
     assert c["status"] == "criterion_not_met" and "30/500" in c["detail"]
+
+
+# --- PR 5 inceleme bulgulari: denetim sayiminin tek yorumu --------------------------------------
+
+def _audit_file(k, reps, tested, fam="A"):
+    from svk.simulation import audit_row
+    return {"label": "t", "reps": reps, "gate_worlds": ["Rastgele zamanlı alarm"], "notes": {},
+            "null_worlds": {"Rastgele zamanlı alarm": {"reps": reps, "families": {fam: audit_row(k, reps, 0.05, tested)}}}}
+
+
+@pytest.mark.parametrize("k,reps,tested,crit", [(30, 1000, 500, "not_met"), (30, 1000, 1000, "met"), (11, 300, 210, "not_met")])
+def test_audit_rate_is_the_same_everywhere(k, reps, tested, crit):
+    """Bulgu 1: JSON, komut satiri, HTML ve karar kapisi ayni paydayi (sinanan tekrar) kullanir."""
+    from svk.cli import _fpr_line
+    from svk.report import _audit_html
+    from svk.runner import evaluate_gate
+    from svk.simulation import audit_row
+    p = copy.deepcopy(BASE)
+    p["hypotheses"], p["families"] = [p["hypotheses"][0]], {"A": {"alpha": 0.05}}
+    plan = validate_plan(p)
+    a = _audit_file(k, reps, tested)
+    row = a["null_worlds"]["Rastgele zamanlı alarm"]["families"]["A"]
+    assert row["denominator"] == tested and row["rate"] == pytest.approx(k / tested) and row["criterion"] == crit
+    line = _fpr_line(row, reps)
+    assert f"{k}/{tested} = {k / tested:.3f}" in line and (("KARSILANMADI" in line) == (crit == "not_met"))
+    chk = evaluate_gate(plan, {}, a)["checks"][0]
+    assert f"{k}/{tested}" in chk["detail"] and chk["criterion"] == crit
+    html = _audit_html(a)
+    assert ("Karşılanmadı" in html) == (crit == "not_met")
+    assert f"%{k / tested * 100:.1f}".replace(".", ",") in html
+    # dosyadaki turetilmis alanlar bozulsa da uc yer sayimdan ayni sonucu verir
+    row.update(rate=0.0, criterion="met")
+    assert ("KARSILANMADI" in _fpr_line(row, reps)) == (crit == "not_met")
+    assert evaluate_gate(plan, {}, a)["checks"][0]["criterion"] == crit
+    assert audit_row(k, reps, 0.05)["denominator"] == reps            # sinanan sayisi bilinmiyorsa toplam tekrar
+
+
+def test_empty_audit_never_looks_passed():
+    """Bulgu 2: hicbir tekrar sinanmadiysa JSON, komut satiri, HTML ve kapi 'karsilandi' demez."""
+    from svk.cli import _fpr_line
+    from svk.report import _audit_html
+    from svk.runner import evaluate_gate
+    from svk.simulation import fpr_audit
+    plan = _plan()
+    res = fpr_audit(plan, {"n_days": 40, "n_symbols": 8, "event_type": "baska"}, 3, 1)
+    row = res["families"]["A"]
+    assert row["tested_reps"] == 0 and row["rate"] is None and row["ci"] is None
+    assert row["criterion"] == "not_tested" and row["statistical"] == "not_tested"
+    line = _fpr_line(row, 3)
+    assert "SINANMADI" in line and "karsilandi" not in line and "0.000" not in line
+    a = {"label": "t", "reps": 3, "gate_worlds": ["Rastgele zamanlı alarm"], "notes": {},
+         "null_worlds": {"Rastgele zamanlı alarm": res}}
+    html = _audit_html(a)
+    assert "Sınanmadı" in html and "Karşılandı" not in html and "%0,0" not in html.split("</table>")[0]
+    for c in evaluate_gate(plan, {}, a)["checks"]:
+        assert c["status"] == "not_run"
+    # buyuk tekrar sayisinda da ayni: 1000 tekrar, 0 sinanan
+    assert evaluate_gate(plan, {}, _audit_file(0, 1000, 0))["checks"][0]["status"] == "not_run"
+    assert "Karşılandı" not in _audit_html(_audit_file(0, 1000, 0))
+
+
+def test_below_min_effect_is_not_counted_as_false_confirmation(monkeypatch):
+    """Bulgu 3: asgari etkinin altinda kalan anlamli sonuc ana analizde dogrulama degildir;
+    denetim sayimi da ayni kurali kullanir."""
+    import svk.simulation as sim
+    plan = _plan(min_effect_rel=0.2)
+    mk = lambda dec: {"members": [{"family": "A", "primary": True, "status": "tested", "decision": dec},     # noqa: E731
+                                  {"family": "B", "primary": True, "status": "tested", "decision": "no_reject"}]}
+    seq = iter([mk("reject_below_min_effect"), mk("reject_below_min_effect"), mk("reject"), mk("no_reject")])
+    monkeypatch.setattr(sim, "_rep", lambda *a: next(seq))
+    out = sim.fpr_audit(plan, {}, 4, 1)
+    assert out["families"]["A"]["false_rejects"] == 1 and out["families"]["B"]["false_rejects"] == 0
+    assert out["primary_rate"] == 0.25
+    assert not sim.is_confirmation({"decision": "reject_below_min_effect"}) and sim.is_confirmation({"decision": "reject"})
+    # uctan uca: gomulu etki sinirin altindayken (yaklasik %10) anlamli sonuclar sayima girmez
+    monkeypatch.undo()
+    w = {"n_days": 60, "n_symbols": 12, "event_rate": 1.0, "vol_effect": 0.1, "effect_bars": 30}
+    got = sim.fpr_audit(plan, w, 6, 3)
+    raw = [sim._rep(plan, w, 3 * 1_000_003 + i) for i in range(6)]
+    below = sum(any(m["family"] == "A" and m["decision"] == "reject_below_min_effect" for m in r["members"]) for r in raw)
+    conf = sum(any(m["family"] == "A" and m["decision"] == "reject" for m in r["members"]) for r in raw)
+    assert below >= 3 and got["families"]["A"]["false_rejects"] == conf < below

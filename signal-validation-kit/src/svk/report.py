@@ -174,22 +174,26 @@ def _audit_html(a):
         return ('<div class="box wait"><b>Yöntem denetimi bu çalıştırmaya eklenmedi.</b> '
                 'Yanlış pozitif oranı ve güç eğrisi için <code>svk audit</code> çalıştırıp çıktısını '
                 '<code>--audit</code> ile verin.</div>')
-    from .simulation import fpr_row
-    crit = {"met": ("Karşılandı", "ok"), "not_met": ("Karşılanmadı", "bad")}
+    from .simulation import audit_row
+    crit = {"met": ("Karşılandı", "ok"), "not_met": ("Karşılanmadı", "bad"), "not_tested": ("Sınanmadı", "wait")}
     stat = {"above": ("Kriterin üstünde", "bad"), "consistent": ("Kriterden ayırt edilemiyor", "wait"),
-            "below": ("Kriterin altında", "ok")}
+            "below": ("Kriterin altında", "ok"), "not_tested": ("Sınanmadı", "wait")}
 
-    def cells(k, reps, alpha):
-        r = fpr_row(int(k), int(reps), alpha)       # dosyadaki turetilmis alanlara degil sayima bakilir
-        return [reps, r["false_rejects"], _pct(r["rate"]), _pct(alpha),
+    def cells(k, reps, alpha, tested=None):
+        r = audit_row(int(k), int(reps), alpha, tested)   # dosyadaki turetilmis alanlara degil sayima bakilir
+        if not r["denominator"]:
+            return [reps, r["denominator"], r["false_rejects"], "–", _pct(alpha),
+                    _Raw(f'<span class="pill {crit["not_tested"][1]}">{crit["not_tested"][0]}</span>'), "–",
+                    _Raw(f'<span class="pill {stat["not_tested"][1]}">{stat["not_tested"][0]}</span>')]
+        return [reps, r["denominator"], r["false_rejects"], _pct(r["rate"]), _pct(alpha),
                 _Raw(f'<span class="pill {crit[r["criterion"]][1]}">{crit[r["criterion"]][0]}</span>'),
                 f'{_pct(r["ci"][0])} – {_pct(r["ci"][1])}',
                 _Raw(f'<span class="pill {stat[r["statistical"]][1]}">{stat[r["statistical"]][0]}</span>')]
 
-    cols = ["Tekrar", "Yanlış ret", "Oran", "Kriter", "Kabul kriteri", "%95 aralık", "İstatistiksel durum"]
+    cols = ["Tekrar", "Sınanan tekrar", "Yanlış doğrulama", "Oran", "Kriter", "Kabul kriteri", "%95 aralık", "İstatistiksel durum"]
     gw = a.get("gate_worlds") or list(a.get("null_worlds", {}))
-    rows = [[name if name in gw else name + " (bilgi amaçlı, karara bağlanmaz)", f, w["reps"], r.get("tested_reps", "–")]
-            + cells(r["false_rejects"], r["tested_reps"] if 0 < r.get("tested_reps", 0) < w["reps"] else w["reps"], r["alpha"])[1:]
+    rows = [[name if name in gw else name + " (bilgi amaçlı, karara bağlanmaz)", f]
+            + cells(r["false_rejects"], w["reps"], r["alpha"], r.get("tested_reps"))
             for name, w in a.get("null_worlds", {}).items() for f, r in w["families"].items()]
     h = (f'<p>Etkisiz sentetik dünyalarda bütün karar süreci {E(str(a.get("label", "")))} tekrar edildi. Yanlış pozitif, '
          'ailede en az bir hipotezin doğrulanmış sayılmasıdır. İki soru ayrı yanıtlanır. <b>Kabul kriteri</b> kesin bir '
@@ -200,17 +204,19 @@ def _audit_html(a):
         h += (f'<p class="mut">Bu denetim şu plana ve yönteme bağlıdır: plan <code>{E(str(bd.get("plan_id")))}</code>, '
               f'özet <code>{E(str(bd.get("plan_sha256"))[:16])}…</code>, yöntem sürümü <code>{E(str(bd.get("method_version")))}</code>. '
               'Başka bir planın, sürümün ya da verinin denetimi kabul edilmez.</p>')
-    h += _table(["Etkisiz dünya", "Aile", "Tekrar", "Sınanan tekrar"] + cols[1:], rows, (2, 3, 4, 5, 6, 8))
+    h += _table(["Etkisiz dünya", "Aile"] + cols, rows, (2, 3, 4, 5, 6, 8))
     h += ('<p class="mut">Sınanan tekrar: ailede en az bir hipotezin yeterli veriyle gerçekten sınandığı tekrar sayısı. '
-          'Sınanmayan tekrar yanlış doğrulama üretemez; oran sınanan tekrarlar üzerinden hesaplanır. Bu sayı planda istenen '
-          'asgari tekrarın altındaysa sayım kanıt sayılmaz ve denetim yapılmamış kabul edilir.</p>')
+          'Sınanmayan tekrar yanlış doğrulama üretemez; oran her yerde (bu tablo, komut satırı, karar kapısı) sınanan tekrarlar '
+          'üzerinden hesaplanır. Hiçbir tekrar sınanmadıysa oran yazılmaz. Sayı planda istenen asgari tekrarın altındaysa sayım '
+          'kanıt sayılmaz ve denetim yapılmamış kabul edilir. Yanlış doğrulama, ana analizle aynı kuralla sayılır: istatistiksel '
+          'eşiği geçen ama planın asgari etkisinin altında kalan sonuç doğrulama değildir.</p>')
     if a.get("data_placebo"):
         dp = a["data_placebo"]
-        prow = [[f] + cells(r["false_rejects"], dp["reps"], r["alpha"]) for f, r in dp["families"].items()]
+        prow = [[f] + cells(r["false_rejects"], dp["reps"], r["alpha"], r.get("tested_reps")) for f, r in dp["families"].items()]
         h += ("<h3>Kendi veride kesit içi karıştırma</h3><p>Çalışılan verinin kendisinde, her kesitte skorlar hisseler "
               "arasında rastgele dağıtıldı ve karar süreci yeniden çalıştırıldı. Getiriler gerçek kalır, skor ile hisse "
               "arasındaki bağ kopar. Bu denetim gerçek sonuca bakmaz.</p>"
-              + _table(["Aile"] + cols, prow, (1, 2, 3, 4, 6))
+              + _table(["Aile"] + cols, prow, (1, 2, 3, 4, 5, 7))
               + '<p class="mut">Karıştırma her kesitte bağımsızdır; skorun günden güne kalıcılığını korumaz.</p>')
     for name, note in a.get("notes", {}).items():
         h += f'<p class="mut"><b>{E(name)}:</b> {E(note)}</p>'

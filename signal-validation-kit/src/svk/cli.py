@@ -147,11 +147,16 @@ def bind_audit(audit: dict, info: dict, plan: dict, *, signals=None, prices=None
 
 
 def _fpr_line(r: dict, reps: int) -> str:
+    from .simulation import audit_row
+    r = audit_row(r["false_rejects"], reps, r["alpha"], r.get("tested_reps"))    # sayimdan, kapiyla ayni yorum
+    den = r["denominator"]
+    if not den:
+        return f"SINANMADI: {reps} tekrarin hicbirinde bu aile sinanamadi; oran hesaplanmadi, denetim kanit sayilmaz"
     crit = "kriter karsilandi" if r["criterion"] == "met" else "KRITER KARSILANMADI"
     stat = {"above": "aralik kriterin ustunde", "below": "aralik kriterin altinda",
             "consistent": "aralik kriteri iceriyor"}[r["statistical"]]
     tested = f"  (sinanan tekrar: {r['tested_reps']}/{reps})" if "tested_reps" in r else ""
-    return (f"{r['false_rejects']}/{reps} = {r['rate']:.3f}  [{r['ci'][0]:.3f}, {r['ci'][1]:.3f}]  "
+    return (f"{r['false_rejects']}/{den} = {r['rate']:.3f}  [{r['ci'][0]:.3f}, {r['ci'][1]:.3f}]  "
             f"kriter {r['alpha']:g}: {crit}; {stat}{tested}")
 
 
