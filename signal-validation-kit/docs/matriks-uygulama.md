@@ -129,6 +129,11 @@ Okuma:
   Hacim koşullu Kıyas 2 bu duruma çok daha dayanıklıdır (500'de 10). Bu dünya yöntem denetiminde
   bilgi amaçlı gösterilir, karara bağlanmaz.
 
+Dört planın kendi `svk audit --final` denetimi de çalıştırıldı (2.000 tekrar, aracın varsayılan
+denetim dünyası: 8 hisse, 40 gün): mutlak 36/2.000, yön 69/2.000 ve 74/2.000, Kıyas 1 yarışı
+0/2.000 ve 0/2.000, Kıyas 2 yarışı 0/1.957 ve 0/1.920. Bilgi amaçlı "daha seçici kural" dünyasında
+Kıyas 1 495/2.000, Kıyas 2 93/1.960.
+
 **Güç** (ana ufukta doğrulama oranı; etki alarmdan sonraki 30 dakikaya gömüldü):
 
 | Plan | Gömülü etki | Doğrulama |

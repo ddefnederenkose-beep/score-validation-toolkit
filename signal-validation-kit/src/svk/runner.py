@@ -53,6 +53,8 @@ def _fpr_check(code, label, k, reps, alpha, min_reps, tested=None):
     """Bir yanlis dogrulama sayimini kapi satirina cevirir. Dosyadaki oran ve aralik alanlarina
     guvenilmez; sayimdan yeniden hesaplanir."""
     from .simulation import fpr_row
+    if tested is not None and min_reps <= int(tested) < int(reps):
+        reps = int(tested)          # oran, gercekten sinanan tekrarlar uzerinden hesaplanir
     r = fpr_row(int(k), int(reps), alpha)
     base = f'{r["false_rejects"]}/{reps} = %{r["rate"] * 100:.1f} (kriter %{alpha * 100:g}; %95 aralık %{r["ci"][0] * 100:.1f} – %{r["ci"][1] * 100:.1f})'
     if reps < min_reps:

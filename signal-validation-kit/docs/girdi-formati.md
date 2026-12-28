@@ -230,7 +230,11 @@ Gereken denetimler:
 
 - Yöntem denetimi dosyası (`svk audit` çıktısı, `--audit` ile verilir): karara bağlanan etkisiz
   sentetik dünyada, her aile için. Dosya verilmediyse ya da tekrar sayısı `min_audit_reps`
-  altındaysa denetim yapılmamış sayılır.
+  altındaysa denetim yapılmamış sayılır. Denetim her aile için "sınanan tekrar" sayısını da
+  yazar (ailede en az bir hipotezin yeterli veriyle gerçekten sınandığı tekrarlar). Sınanmayan
+  tekrar yanlış doğrulama üretemez: oran sınanan tekrarlar üzerinden hesaplanır ve bu sayı
+  `min_audit_reps` altındaysa denetim yine yapılmamış sayılır. Sentetik dünya planın ilk
+  hipotezindeki olay türüyle üretilir.
 - Skor verisinde ayrıca kendi veride kesit içi karıştırma (`svk audit --signals --prices`).
 - Gün içi olay verisinde üç plasebo testi (iki yönlü, Holm düzeltmeli): sinyalden önceki pencere,
   aynı anda başka hisse, aynı hisse ve saatte bir önceki gün. Biri reddederse denetim kalır.

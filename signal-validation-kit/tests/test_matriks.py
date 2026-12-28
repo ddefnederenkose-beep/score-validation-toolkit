@@ -727,3 +727,7 @@ def test_audit_world_uses_plan_event_type_and_counts_tested():
     assert st["Etkisiz sentetik dünya: Rastgele zamanlı alarm (aile A)"]["status"] == "pass"
     bad = st["Etkisiz sentetik dünya: Rastgele zamanlı alarm (aile B)"]
     assert bad["status"] == "not_run" and "12 tekrarda" in bad["detail"]
+    # yeterli sayida sinanan tekrar varsa oran onlar uzerinden hesaplanir: 30/500 = %6, 30/1000 = %3 degil
+    audit["null_worlds"]["Rastgele zamanlı alarm"]["families"]["B"] = {"false_rejects": 30, "tested_reps": 500}
+    c = [x for x in evaluate_gate(plan, {}, audit)["checks"] if "aile B" in x["label"]][0]
+    assert c["status"] == "criterion_not_met" and "30/500" in c["detail"]
