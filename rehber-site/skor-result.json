@@ -1,0 +1,739 @@
+{
+ "members": [
+  {
+   "hypothesis": "H1",
+   "horizon": 1,
+   "primary": true,
+   "family": "A",
+   "target": "ic",
+   "direction": "positive",
+   "n": 59,
+   "n_days": 59,
+   "effect": 0.14443543673761808,
+   "se": 0.023052540500724507,
+   "t": 6.26548890492476,
+   "p": 0.001,
+   "ci": [
+    0.09829076336335166,
+    0.1905801101118845
+   ],
+   "p_newey_west": 2.4773958878386253e-08,
+   "hac_lag": 0,
+   "mean_names": 30.0,
+   "unit": "IC",
+   "method": "symbol_permutation",
+   "excluded": {
+    "PENDING": 1
+   },
+   "n_in": 60,
+   "status": "tested",
+   "p_used": 0.001,
+   "p_adj": 0.003,
+   "alpha": 0.05,
+   "decision": "reject"
+  },
+  {
+   "hypothesis": "H1",
+   "horizon": 5,
+   "primary": false,
+   "family": "A",
+   "target": "ic",
+   "direction": "positive",
+   "n": 55,
+   "n_days": 55,
+   "effect": 0.07644453433107494,
+   "se": 0.03469940561927074,
+   "t": 2.203050253074667,
+   "p": 0.057,
+   "ci": [
+    0.006876414692562768,
+    0.14601265396958713
+   ],
+   "p_newey_west": 0.015939011321250175,
+   "hac_lag": 4,
+   "mean_names": 30.0,
+   "unit": "IC",
+   "method": "symbol_permutation",
+   "excluded": {
+    "PENDING": 5
+   },
+   "n_in": 60,
+   "status": "tested",
+   "p_used": 0.057,
+   "p_adj": 0.057,
+   "alpha": 0.05,
+   "decision": "no_reject"
+  },
+  {
+   "hypothesis": "H2",
+   "horizon": 1,
+   "primary": true,
+   "family": "A",
+   "target": "quantile_spread",
+   "direction": "positive",
+   "n": 59,
+   "n_days": 59,
+   "effect": 0.00887706135350028,
+   "se": 0.001217329237739362,
+   "t": 7.292243608627526,
+   "p": 0.001,
+   "ci": [
+    0.006440312134356207,
+    0.011313810572644353
+   ],
+   "p_newey_west": 4.730351784532946e-10,
+   "hac_lag": 0,
+   "mean_names": 30.0,
+   "unit": "getiri",
+   "method": "symbol_permutation",
+   "excluded": {
+    "PENDING": 1
+   },
+   "n_in": 60,
+   "status": "tested",
+   "p_used": 0.001,
+   "p_adj": 0.003,
+   "alpha": 0.05,
+   "decision": "reject"
+  }
+ ],
+ "any_reject": true,
+ "placebo": [],
+ "origin": [],
+ "flow": {
+  "rows_valid": 1800,
+  "located": 1800,
+  "excluded_at_location": {}
+ },
+ "staleness": {
+  "pairs": 1770,
+  "unchanged_share": 0.0,
+  "frozen_cross_sections": 0
+ },
+ "decay": [
+  {
+   "hypothesis": "H1",
+   "target": "ic",
+   "n_common": 55,
+   "rows": [
+    {
+     "k": 1,
+     "mean": 0.1494873091313581,
+     "n_own": 59
+    },
+    {
+     "k": 5,
+     "mean": 0.07644453433107494,
+     "n_own": 55
+    }
+   ]
+  }
+ ],
+ "health": {
+  "scores": [
+   {
+    "signal_id": "demo",
+    "days": [
+     "2026-01-05",
+     "2026-01-06",
+     "2026-01-07",
+     "2026-01-08",
+     "2026-01-09",
+     "2026-01-12",
+     "2026-01-13",
+     "2026-01-14",
+     "2026-01-15",
+     "2026-01-16",
+     "2026-01-19",
+     "2026-01-20",
+     "2026-01-21",
+     "2026-01-22",
+     "2026-01-23",
+     "2026-01-26",
+     "2026-01-27",
+     "2026-01-28",
+     "2026-01-29",
+     "2026-01-30",
+     "2026-02-02",
+     "2026-02-03",
+     "2026-02-04",
+     "2026-02-05",
+     "2026-02-06",
+     "2026-02-09",
+     "2026-02-10",
+     "2026-02-11",
+     "2026-02-12",
+     "2026-02-13",
+     "2026-02-16",
+     "2026-02-17",
+     "2026-02-18",
+     "2026-02-19",
+     "2026-02-20",
+     "2026-02-23",
+     "2026-02-24",
+     "2026-02-25",
+     "2026-02-26",
+     "2026-02-27",
+     "2026-03-02",
+     "2026-03-03",
+     "2026-03-04",
+     "2026-03-05",
+     "2026-03-06",
+     "2026-03-09",
+     "2026-03-10",
+     "2026-03-11",
+     "2026-03-12",
+     "2026-03-13",
+     "2026-03-16",
+     "2026-03-17",
+     "2026-03-18",
+     "2026-03-19",
+     "2026-03-20",
+     "2026-03-23",
+     "2026-03-24",
+     "2026-03-25",
+     "2026-03-26",
+     "2026-03-27"
+    ],
+    "n_names": [
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30,
+     30
+    ],
+    "rank_corr": [
+     null,
+     0.8874304783092326,
+     0.8144605116796441,
+     0.8954393770856508,
+     0.8740823136818686,
+     0.8745272525027808,
+     0.8660734149054505,
+     0.9030033370411568,
+     0.9119021134593993,
+     0.9203559510567296,
+     0.9096774193548388,
+     0.8780867630700778,
+     0.8918798665183537,
+     0.9319243604004448,
+     0.8567296996662959,
+     0.8905450500556173,
+     0.8509454949944383,
+     0.8705228031145716,
+     0.9225806451612902,
+     0.8211345939933259,
+     0.8825361512791992,
+     0.8242491657397107,
+     0.8727474972191324,
+     0.8117908787541713,
+     0.8113459399332592,
+     0.8407119021134594,
+     0.7984427141268076,
+     0.9288097886540599,
+     0.8211345939933259,
+     0.7770856507230256,
+     0.9043381535038933,
+     0.9012235817575083,
+     0.8958843159065628,
+     0.8740823136818686,
+     0.7944382647385985,
+     0.8807563959955507,
+     0.9025583982202448,
+     0.8909899888765294,
+     0.8723025583982202,
+     0.8473859844271412,
+     0.7993325917686318,
+     0.867853170189099,
+     0.7552836484983315,
+     0.8206896551724139,
+     0.9038932146829811,
+     0.9239154616240266,
+     0.8233592880978865,
+     0.8820912124582869,
+     0.9586206896551723,
+     0.9234705228031145,
+     0.9234705228031145,
+     0.921245828698554,
+     0.875417130144605,
+     0.8807563959955507,
+     0.9123470522803115,
+     0.9114571746384873,
+     0.84293659621802,
+     0.8238042269187986,
+     0.9350389321468298,
+     0.885650723025584
+    ],
+    "unchanged_share": [
+     null,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "median_names": 30.0,
+    "median_rank_corr": 0.8807563959955507,
+    "longest_unchanged_run": 0,
+    "flags": []
+   }
+  ]
+ },
+ "status": "completed",
+ "meta": {
+  "svk_version": "0.1.0a1",
+  "schema_version": "0.1-taslak",
+  "method_version": "2026-12-28.1",
+  "python": "3.13.18",
+  "numpy": "2.5.5",
+  "pandas": "3.1.2",
+  "data_label": "SENTETİK",
+  "signals_sha256": "7b5aa1daccf911460266b042adb3d1b19c7d65fc8099bff8e0bc91b653b10851",
+  "prices_sha256": "82ee295ec0824d0a1e66acabf6257b778538e79d2b23cd891dc58de874552d52",
+  "signals_name": "skor-scores.csv",
+  "prices_name": "skor-bars.csv"
+ },
+ "lock": {
+  "state": "locked",
+  "plan_id": "demo-score-v1",
+  "plan_sha256": "bfaed676db08de866ce1c820eb460ad43d7c1f4af912376d335a302120d6c453",
+  "locked_at_utc": "2026-12-29T08:32:26Z",
+  "approver": "Örnek analist",
+  "ledger": "dogrulandi",
+  "lock_format": 2,
+  "method_version": "2026-12-28.1",
+  "effective_sha256": "78dc82bb3589a5f8005a504682488175b1edae9d95bd0841dbe8b4e2f0cf40dc"
+ },
+ "plan": {
+  "schema_version": "0.1-taslak",
+  "plan_id": "demo-score-v1",
+  "owner": "ornek-analist",
+  "timezone": "Europe/Istanbul",
+  "signal_kind": "score",
+  "bar_minutes": 1440,
+  "session": {
+   "open": "10:00",
+   "close": "18:00"
+  },
+  "signal_name": "Sentetik günlük skor",
+  "signal_description": "Kurgusal bir skor. Her işlem günü kapanıştan hemen önce 30 hissenin her birine 0 ile 100 arasında bir değer verir; yüksek değer iyi anlamına gelir. Örnek veride skor, ertesi günün hisseye özgü getirisiyle bilerek ilişkilendirilmiştir (hedef IC yaklaşık 0,15). Gerçek bir sistemin çıktısı değildir.",
+  "families": {
+   "A": {
+    "alpha": 0.05,
+    "adjust": "holm"
+   }
+  },
+  "hypotheses": [
+   {
+    "id": "H1",
+    "signal_id": "demo",
+    "target": "ic",
+    "horizons": [
+     1,
+     5
+    ],
+    "primary": 1,
+    "direction": "positive",
+    "family": "A",
+    "min_days": 20,
+    "text": "Skoru yüksek hisseler, sonraki günde skoru düşük hisselerden daha yüksek getiri sağlar (sıralama ilişkisi).",
+    "min_events": 30
+   },
+   {
+    "id": "H2",
+    "signal_id": "demo",
+    "target": "quantile_spread",
+    "horizons": [
+     1
+    ],
+    "primary": 1,
+    "direction": "positive",
+    "family": "A",
+    "min_days": 20,
+    "text": "En yüksek skorlu beşte birlik dilimin ertesi gün getirisi, en düşük dilimden yüksektir.",
+    "min_events": 30
+   }
+  ],
+  "notes": "Ornek taslak. Kurum onayi degildir.",
+  "entry": {
+   "rule": "next_full_bar",
+   "delay_seconds": 0
+  },
+  "inference": {
+   "method": "day_cluster_bootstrap_t",
+   "n_resamples": 999,
+   "block_days": 1,
+   "seed": 1,
+   "hac_lag": "horizon_minus_1",
+   "hac_small_sample": true,
+   "score_method": "symbol_permutation",
+   "event_method": "control_attribution"
+  },
+  "control": {
+   "match": "time_of_day",
+   "lookback_days": 20,
+   "min_controls": 5,
+   "n_nearest": 5,
+   "slot_window": 12,
+   "caliper": 0.25,
+   "trigger_lookback_bars": 6,
+   "rival_min_distinct": 20
+  },
+  "overlap": {
+   "rule": "first"
+  },
+  "gate": {
+   "enabled": true,
+   "placebo_alpha": 0.05,
+   "placebo_min_events": 20,
+   "min_audit_reps": 200
+  },
+  "abnormal_return": {
+   "model": "market_adjusted",
+   "estimation_days": 20,
+   "estimation_min_days": 10
+  },
+  "score": {
+   "min_names": 5,
+   "n_groups": 5
+  },
+  "simulation": {
+   "pilot_reps": 200,
+   "final_reps": 2000,
+   "pilot_seed": 101,
+   "final_seed": 202
+  },
+  "report": {
+   "open_minutes": 30,
+   "period_breaks": []
+  },
+  "rival": {
+   "bar_minutes": 5,
+   "lookback_bars": 12,
+   "range_mult": 3.0,
+   "volume_mult": 3.0,
+   "skip_after_alarm": true
+  }
+ },
+ "quality": {
+  "prices": {
+   "rows_in": 1860,
+   "naive_timestamps": 1860,
+   "bad_timestamps": 0,
+   "missing_volume": 0,
+   "duplicate_bars": 0,
+   "invalid_ohlc": 0,
+   "outside_session_grid": 0,
+   "rows_used": 1860,
+   "symbols": 31,
+   "days": 60,
+   "bars_per_day": 1,
+   "grid_coverage": 1.0,
+   "first_bar": "2026-01-05 00:00:00+03:00",
+   "last_bar": "2026-03-27 00:00:00+03:00"
+  },
+  "signals": {
+   "rows_in": 1800,
+   "naive_timestamps": 0,
+   "bad_timestamps": 0,
+   "non_numeric_value": 0,
+   "duplicate_rows": 0,
+   "rows_valid": 1800,
+   "n_symbols": 30,
+   "first_signal": "2026-01-05 17:59:00+03:00",
+   "last_signal": "2026-03-27 17:59:00+03:00",
+   "n_days": 60,
+   "by_type": {
+    "demo": 1800
+   }
+  }
+ },
+ "decision": "confirmed",
+ "audit": {
+  "label": "2000 (nihai tohum 202)",
+  "reps": 2000,
+  "seed": 202,
+  "notes": {},
+  "gate_worlds": [
+   "Bilgisiz, kalıcı skor"
+  ],
+  "null_worlds": {
+   "Bilgisiz, kalıcı skor": {
+    "world": {
+     "kind": "score",
+     "n_symbols": 30,
+     "n_days": 60
+    },
+    "reps": 2000,
+    "seed": 202,
+    "tested_reps": 2000,
+    "families": {
+     "A": {
+      "false_rejects": 59,
+      "rate": 0.0295,
+      "ci": [
+       0.022530967865735167,
+       0.0378894192991916
+      ],
+      "alpha": 0.05,
+      "criterion": "met",
+      "statistical": "below",
+      "denominator": 2000,
+      "tested_reps": 2000
+     }
+    },
+    "primary_rate": 0.0245
+   }
+  },
+  "power": {
+   "param": "score_ic",
+   "reps": 1000,
+   "seed": 203,
+   "rows": [
+    {
+     "n_days": 30,
+     "effect": 0.03,
+     "power": 0.109,
+     "ci": [
+      0.09035814767691949,
+      0.12997836534293514
+     ],
+     "tested_reps": 1000
+    },
+    {
+     "n_days": 30,
+     "effect": 0.06,
+     "power": 0.336,
+     "ci": [
+      0.3067438594686291,
+      0.36622538293723245
+     ],
+     "tested_reps": 1000
+    },
+    {
+     "n_days": 30,
+     "effect": 0.1,
+     "power": 0.726,
+     "ci": [
+      0.6972181816899911,
+      0.753444445084533
+     ],
+     "tested_reps": 1000
+    },
+    {
+     "n_days": 30,
+     "effect": 0.15,
+     "power": 0.965,
+     "ci": [
+      0.9516576183857783,
+      0.9755024721052413
+     ],
+     "tested_reps": 1000
+    },
+    {
+     "n_days": 60,
+     "effect": 0.03,
+     "power": 0.213,
+     "ci": [
+      0.1879988518060795,
+      0.23970296792612514
+     ],
+     "tested_reps": 1000
+    },
+    {
+     "n_days": 60,
+     "effect": 0.06,
+     "power": 0.607,
+     "ci": [
+      0.575949323351082,
+      0.637418756989346
+     ],
+     "tested_reps": 1000
+    },
+    {
+     "n_days": 60,
+     "effect": 0.1,
+     "power": 0.963,
+     "ci": [
+      0.9493588769400751,
+      0.9738172911562627
+     ],
+     "tested_reps": 1000
+    },
+    {
+     "n_days": 60,
+     "effect": 0.15,
+     "power": 1.0,
+     "ci": [
+      0.9963179161031341,
+      1.0
+     ],
+     "tested_reps": 1000
+    }
+   ]
+  },
+  "data_placebo": {
+   "reps": 1000,
+   "seed": 202,
+   "families": {
+    "A": {
+     "false_rejects": 44,
+     "rate": 0.044,
+     "ci": [
+      0.03214949701087143,
+      0.05862041920633091
+     ],
+     "alpha": 0.05,
+     "criterion": "met",
+     "statistical": "consistent",
+     "denominator": 1000,
+     "tested_reps": 1000
+    }
+   },
+   "binding": {
+    "signals_sha256": "7b5aa1daccf911460266b042adb3d1b19c7d65fc8099bff8e0bc91b653b10851",
+    "prices_sha256": "82ee295ec0824d0a1e66acabf6257b778538e79d2b23cd891dc58de874552d52",
+    "calendar_sha256": null
+   }
+  },
+  "binding": {
+   "plan_id": "demo-score-v1",
+   "plan_sha256": "bfaed676db08de866ce1c820eb460ad43d7c1f4af912376d335a302120d6c453",
+   "signal_kind": "score",
+   "svk_version": "0.1.0a1",
+   "method_version": "2026-12-28.1",
+   "schema_version": "0.1-taslak",
+   "effective_sha256": "78dc82bb3589a5f8005a504682488175b1edae9d95bd0841dbe8b4e2f0cf40dc"
+  }
+ },
+ "gate": {
+  "status": "pass",
+  "checks": [
+   {
+    "code": "SYNTHETIC_NULL",
+    "label": "Etkisiz sentetik dünya: Bilgisiz, kalıcı skor (aile A)",
+    "status": "pass",
+    "detail": "Kabul kriteri karşılandı. 59/2000 = %2.9 (kriter %5; %95 aralık %2.3 – %3.8)",
+    "criterion": "met",
+    "statistical": "below"
+   },
+   {
+    "code": "DATA_SHUFFLE",
+    "label": "Kendi veride kesit içi karıştırma (aile A)",
+    "status": "pass",
+    "detail": "Kabul kriteri karşılandı; aralık kriteri içeriyor. 44/1000 = %4.4 (kriter %5; %95 aralık %3.2 – %5.9)",
+    "criterion": "met",
+    "statistical": "consistent"
+   }
+  ]
+ }
+}

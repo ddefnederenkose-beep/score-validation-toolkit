@@ -1,0 +1,734 @@
+{
+ "members": [
+  {
+   "hypothesis": "H1",
+   "horizon": 3,
+   "primary": false,
+   "family": "A",
+   "target": "parkinson_delta_vs_control",
+   "direction": "positive",
+   "n": 129,
+   "n_days": 35,
+   "effect": 0.0002829370181971576,
+   "se": 5.800805798926838e-05,
+   "t": 4.877546809953569,
+   "p": 0.001,
+   "ci": [
+    0.00016505046085228312,
+    0.00040082357554203213
+   ],
+   "p_t": 1.2371610555620306e-05,
+   "p_wild": 0.001,
+   "n_cluster_days": 40,
+   "unit": "bar oynakligi",
+   "method": "control_attribution",
+   "control_level": 0.00109903887848955,
+   "effect_rel": 0.25744040882885644,
+   "excluded": {
+    "NO_CONTROL": 21,
+    "SESSION_END": 8,
+    "NO_PRE_WINDOW": 5
+   },
+   "n_in": 163,
+   "mean_controls": 15.651162790697674,
+   "status": "tested",
+   "p_used": 0.001,
+   "p_adj": 0.003,
+   "alpha": 0.05,
+   "decision": "reject"
+  },
+  {
+   "hypothesis": "H1",
+   "horizon": 6,
+   "primary": true,
+   "family": "A",
+   "target": "parkinson_delta_vs_control",
+   "direction": "positive",
+   "n": 117,
+   "n_days": 35,
+   "effect": 0.00024355859205375588,
+   "se": 4.2789939901303576e-05,
+   "t": 5.691959199184011,
+   "p": 0.001,
+   "ci": [
+    0.0001565989716352965,
+    0.00033051821247221525
+   ],
+   "p_t": 1.082347636343412e-06,
+   "p_wild": 0.001,
+   "n_cluster_days": 40,
+   "unit": "bar oynakligi",
+   "method": "control_attribution",
+   "control_level": 0.0010935279278212176,
+   "effect_rel": 0.22272736329563192,
+   "excluded": {
+    "NO_CONTROL": 20,
+    "SESSION_END": 13,
+    "NO_PRE_WINDOW": 13
+   },
+   "n_in": 163,
+   "mean_controls": 15.290598290598291,
+   "status": "tested",
+   "p_used": 0.001,
+   "p_adj": 0.003,
+   "alpha": 0.05,
+   "decision": "reject"
+  },
+  {
+   "hypothesis": "H1",
+   "horizon": 12,
+   "primary": false,
+   "family": "A",
+   "target": "parkinson_delta_vs_control",
+   "direction": "positive",
+   "n": 99,
+   "n_days": 33,
+   "effect": 0.00012765375729989852,
+   "se": 4.7566535277291985e-05,
+   "t": 2.683688365270526,
+   "p": 0.008,
+   "ci": [
+    3.0763895560711286e-05,
+    0.00022454361903908576
+   ],
+   "p_t": 0.005715955116594923,
+   "p_wild": 0.008,
+   "n_cluster_days": 40,
+   "unit": "bar oynakligi",
+   "method": "control_attribution",
+   "control_level": 0.0010584021084349001,
+   "effect_rel": 0.12060988567819941,
+   "excluded": {
+    "NO_CONTROL": 22,
+    "SESSION_END": 23,
+    "NO_PRE_WINDOW": 19
+   },
+   "n_in": 163,
+   "mean_controls": 14.757575757575758,
+   "status": "tested",
+   "p_used": 0.008,
+   "p_adj": 0.008,
+   "alpha": 0.05,
+   "decision": "reject"
+  }
+ ],
+ "any_reject": true,
+ "placebo": [
+  {
+   "hypothesis": "H1",
+   "kind": "pre",
+   "horizon": 6,
+   "n": 120,
+   "method": "control_attribution",
+   "effect": -8.968816493417774e-06,
+   "p": 0.849,
+   "tested": true,
+   "p_adj": 0.849,
+   "status": "pass"
+  },
+  {
+   "hypothesis": "H1",
+   "kind": "symbol",
+   "horizon": 6,
+   "n": 103,
+   "method": "control_attribution",
+   "effect": -5.625548209127435e-05,
+   "p": 0.0850552070675135,
+   "tested": true,
+   "p_adj": 0.2551656212025405,
+   "status": "pass"
+  },
+  {
+   "hypothesis": "H1",
+   "kind": "day",
+   "horizon": 6,
+   "n": 103,
+   "method": "control_attribution",
+   "effect": 4.2908961538819686e-05,
+   "p": 0.25457959678414127,
+   "tested": true,
+   "p_adj": 0.5091591935682825,
+   "status": "pass"
+  }
+ ],
+ "origin": [
+  {
+   "event_type": "anomaly",
+   "gated": true,
+   "method": "bootstrap_t",
+   "feature": "range_ratio",
+   "lookback_bars": 6,
+   "lags": [
+    {
+     "lag": 0,
+     "n": 150,
+     "auc": 0.5451367073880163,
+     "ci": [
+      0.50019559875811,
+      0.5857192782096305
+     ],
+     "p_high": 0.997,
+     "top5_share": 0.04,
+     "comparable_share": 0.9933333333333333
+    },
+    {
+     "lag": -1,
+     "n": 149,
+     "auc": 0.4925700380815269,
+     "ci": [
+      0.44540519387411925,
+      0.5494186590199404
+     ],
+     "p_high": 0.999,
+     "top5_share": 0.06040268456375839,
+     "comparable_share": 0.9865771812080537
+    },
+    {
+     "lag": -2,
+     "n": 147,
+     "auc": 0.4730190544091856,
+     "ci": [
+      0.4195838433130144,
+      0.5228063664814967
+     ],
+     "p_high": 1.0,
+     "top5_share": 0.034013605442176874,
+     "comparable_share": 1.0
+    }
+   ],
+   "verdict": "not_detected",
+   "best_lag": 0
+  }
+ ],
+ "flow": {
+  "rows_valid": 163,
+  "located": 163,
+  "excluded_at_location": {}
+ },
+ "event_types": {
+  "anomaly": 163
+ },
+ "breakdowns": [
+  {
+   "hypothesis": "H1",
+   "horizon": 6,
+   "dimension": "Seans bölümü",
+   "rows": [
+    {
+     "label": "Seansın ilk 30 dakikası",
+     "n": 0,
+     "n_days": 0,
+     "mean": null,
+     "se": null,
+     "effect_rel": null
+    },
+    {
+     "label": "Seansın geri kalanı",
+     "n": 117,
+     "n_days": 35,
+     "mean": 0.0002435585920537559,
+     "se": 4.224161850326621e-05,
+     "effect_rel": 0.22272736329563192
+    }
+   ]
+  },
+  {
+   "hypothesis": "H1",
+   "horizon": 6,
+   "dimension": "Yön etiketi",
+   "rows": [
+    {
+     "label": "Yukarı",
+     "n": 58,
+     "n_days": 31,
+     "mean": 0.0003026348568395967,
+     "se": 5.8460830914321587e-05,
+     "effect_rel": 0.27711144007353605
+    },
+    {
+     "label": "Aşağı",
+     "n": 59,
+     "n_days": 28,
+     "mean": 0.0001854836198914039,
+     "se": 5.979990799946215e-05,
+     "effect_rel": 0.16940280479774594
+    }
+   ]
+  },
+  {
+   "hypothesis": "H1",
+   "horizon": 6,
+   "dimension": "Alt dönem",
+   "rows": [
+    {
+     "label": "2026-02-02 öncesi",
+     "n": 46,
+     "n_days": 15,
+     "mean": 0.00024703315937465336,
+     "se": 6.743889555531949e-05,
+     "effect_rel": 0.21510088063395616
+    },
+    {
+     "label": "2026-02-02 ve sonrası",
+     "n": 71,
+     "n_days": 20,
+     "mean": 0.00024130746393035758,
+     "se": 5.535162084294484e-05,
+     "effect_rel": 0.22809118812866813
+    }
+   ]
+  }
+ ],
+ "health": {
+  "events": {
+   "days": [
+    "2026-01-05",
+    "2026-01-06",
+    "2026-01-07",
+    "2026-01-08",
+    "2026-01-09",
+    "2026-01-12",
+    "2026-01-13",
+    "2026-01-14",
+    "2026-01-15",
+    "2026-01-16",
+    "2026-01-19",
+    "2026-01-20",
+    "2026-01-21",
+    "2026-01-22",
+    "2026-01-23",
+    "2026-01-26",
+    "2026-01-27",
+    "2026-01-28",
+    "2026-01-29",
+    "2026-01-30",
+    "2026-02-02",
+    "2026-02-03",
+    "2026-02-04",
+    "2026-02-05",
+    "2026-02-06",
+    "2026-02-09",
+    "2026-02-10",
+    "2026-02-11",
+    "2026-02-12",
+    "2026-02-13",
+    "2026-02-16",
+    "2026-02-17",
+    "2026-02-18",
+    "2026-02-19",
+    "2026-02-20",
+    "2026-02-23",
+    "2026-02-24",
+    "2026-02-25",
+    "2026-02-26",
+    "2026-02-27"
+   ],
+   "per_day": [
+    6,
+    4,
+    2,
+    2,
+    5,
+    3,
+    5,
+    5,
+    3,
+    4,
+    5,
+    1,
+    3,
+    5,
+    4,
+    5,
+    6,
+    6,
+    6,
+    3,
+    4,
+    5,
+    4,
+    4,
+    3,
+    7,
+    2,
+    4,
+    4,
+    3,
+    5,
+    2,
+    3,
+    5,
+    4,
+    4,
+    5,
+    5,
+    5,
+    2
+   ],
+   "median_per_day": 4.0,
+   "max_per_day": 7,
+   "days_without": 0,
+   "top_symbol_share": 0.147239263803681,
+   "n_symbols_with_events": 8,
+   "by_hour": {
+    "10": 19,
+    "11": 25,
+    "12": 16,
+    "13": 23,
+    "14": 19,
+    "15": 17,
+    "16": 21,
+    "17": 23
+   },
+   "flags": []
+  },
+  "profile": {
+   "anomaly": [
+    {
+     "offset": -12,
+     "n": 144,
+     "mean": 0.9882024578344814,
+     "se": 0.06863846731926947
+    },
+    {
+     "offset": -11,
+     "n": 145,
+     "mean": 1.0579950869815113,
+     "se": 0.05629188515293799
+    },
+    {
+     "offset": -10,
+     "n": 147,
+     "mean": 1.0331222660624444,
+     "se": 0.05653484042117978
+    },
+    {
+     "offset": -9,
+     "n": 147,
+     "mean": 0.9306578910478478,
+     "se": 0.04877912319324775
+    },
+    {
+     "offset": -8,
+     "n": 149,
+     "mean": 0.9578983652117697,
+     "se": 0.04508508462925298
+    },
+    {
+     "offset": -7,
+     "n": 150,
+     "mean": 0.9589809145718861,
+     "se": 0.05147160197587731
+    },
+    {
+     "offset": -6,
+     "n": 153,
+     "mean": 1.0399216079012192,
+     "se": 0.0539747578959787
+    },
+    {
+     "offset": -5,
+     "n": 156,
+     "mean": 1.0070591018236352,
+     "se": 0.05388297632741288
+    },
+    {
+     "offset": -4,
+     "n": 158,
+     "mean": 0.9907288715624136,
+     "se": 0.0495123680950683
+    },
+    {
+     "offset": -3,
+     "n": 160,
+     "mean": 0.9706180016111098,
+     "se": 0.048105886329523215
+    },
+    {
+     "offset": -2,
+     "n": 162,
+     "mean": 1.025226006237776,
+     "se": 0.057161784494952
+    },
+    {
+     "offset": -1,
+     "n": 163,
+     "mean": 1.0872921994862081,
+     "se": 0.06280122604963705
+    },
+    {
+     "offset": 0,
+     "n": 163,
+     "mean": 1.189586113353236,
+     "se": 0.06183794499483135
+    },
+    {
+     "offset": 1,
+     "n": 158,
+     "mean": 1.286444829282517,
+     "se": 0.07886132002472933
+    },
+    {
+     "offset": 2,
+     "n": 155,
+     "mean": 1.321370796186553,
+     "se": 0.0751198611563674
+    },
+    {
+     "offset": 3,
+     "n": 153,
+     "mean": 1.3065345325647109,
+     "se": 0.07433370566589127
+    },
+    {
+     "offset": 4,
+     "n": 152,
+     "mean": 1.3200477967086155,
+     "se": 0.07142092776902621
+    },
+    {
+     "offset": 5,
+     "n": 150,
+     "mean": 1.1980028236984084,
+     "se": 0.06693347031829824
+    },
+    {
+     "offset": 6,
+     "n": 149,
+     "mean": 1.0381355179717344,
+     "se": 0.060213880707707806
+    },
+    {
+     "offset": 7,
+     "n": 148,
+     "mean": 1.047075676140623,
+     "se": 0.05363563730204849
+    },
+    {
+     "offset": 8,
+     "n": 146,
+     "mean": 1.0143829451291622,
+     "se": 0.04956118143658268
+    },
+    {
+     "offset": 9,
+     "n": 145,
+     "mean": 1.0363546039104123,
+     "se": 0.05588052174938568
+    },
+    {
+     "offset": 10,
+     "n": 144,
+     "mean": 0.977705795188247,
+     "se": 0.04834955823625597
+    },
+    {
+     "offset": 11,
+     "n": 140,
+     "mean": 1.0112539267300256,
+     "se": 0.05899769709062915
+    },
+    {
+     "offset": 12,
+     "n": 139,
+     "mean": 1.0263541710564048,
+     "se": 0.05213184899637905
+    }
+   ]
+  }
+ },
+ "status": "completed",
+ "meta": {
+  "svk_version": "0.1.0a1",
+  "schema_version": "0.1-taslak",
+  "method_version": "2026-12-28.1",
+  "python": "3.13.18",
+  "numpy": "2.5.5",
+  "pandas": "3.1.2",
+  "data_label": "SENTETİK",
+  "signals_sha256": "a73d08fe090831a6cae4130d25fbbf7c8fe91eba1a2d6c93373cbe3f79639029",
+  "prices_sha256": "ca30cf988fff303aaf199a838a87302642e28e7f2e896f35607cbb627f04a5ac",
+  "signals_name": "anomali-events.csv",
+  "prices_name": "anomali-bars.csv"
+ },
+ "lock": {
+  "state": "locked",
+  "plan_id": "demo-anomaly-v1",
+  "plan_sha256": "702b74ce9875820500e4868f35db0aab8d20e3c45da9d84f2db1c3151410605a",
+  "locked_at_utc": "2026-12-29T08:32:25Z",
+  "approver": "Örnek analist",
+  "ledger": "dogrulandi",
+  "lock_format": 2,
+  "method_version": "2026-12-28.1",
+  "effective_sha256": "c3d51e0f38b00c1073de778fbfa107faa7462a778a0bd65de68f629fc9c9ba73"
+ },
+ "plan": {
+  "schema_version": "0.1-taslak",
+  "plan_id": "demo-anomaly-v1",
+  "owner": "ornek-analist",
+  "timezone": "Europe/Istanbul",
+  "signal_kind": "event",
+  "bar_minutes": 5,
+  "session": {
+   "open": "10:00",
+   "close": "18:00"
+  },
+  "benchmark_symbol": "INDEX",
+  "signal_name": "Sentetik anomali alarmı",
+  "signal_description": "Kurgusal bir alarm. Rastgele bir anda, tek bir hisse için çalar. Her kayıtta bir yön alanı vardır ama bu örnekteki hipotez yönü kullanmaz. Her alarmdan sonraki altı barda (30 dakika) hisseye özgü oynaklık bilerek yüzde 30 artırılmıştır. Gerçek bir sistemin çıktısı değildir.",
+  "families": {
+   "A": {
+    "alpha": 0.05,
+    "adjust": "holm"
+   }
+  },
+  "hypotheses": [
+   {
+    "id": "H1",
+    "event_type": "anomaly",
+    "target": "parkinson_delta_vs_control",
+    "horizons": [
+     3,
+     6,
+     12
+    ],
+    "primary": 6,
+    "direction": "positive",
+    "family": "A",
+    "min_days": 20,
+    "min_events": 30,
+    "text": "Alarmdan sonraki 30 dakikada oynaklık, aynı hissenin alarm olmayan geçmiş günlerdeki aynı saatine göre artar."
+   }
+  ],
+  "notes": "Ornek taslak. Kurum onayi degildir.",
+  "entry": {
+   "rule": "next_full_bar",
+   "delay_seconds": 0
+  },
+  "inference": {
+   "method": "day_cluster_bootstrap_t",
+   "n_resamples": 999,
+   "block_days": 1,
+   "seed": 1,
+   "hac_lag": "horizon_minus_1",
+   "hac_small_sample": true,
+   "score_method": "symbol_permutation",
+   "event_method": "control_attribution"
+  },
+  "control": {
+   "match": "time_of_day",
+   "lookback_days": 20,
+   "min_controls": 5,
+   "n_nearest": 5,
+   "slot_window": 12,
+   "caliper": 0.25,
+   "trigger_lookback_bars": 6,
+   "rival_min_distinct": 20
+  },
+  "overlap": {
+   "rule": "first"
+  },
+  "gate": {
+   "enabled": true,
+   "placebo_alpha": 0.05,
+   "placebo_min_events": 20,
+   "min_audit_reps": 200
+  },
+  "abnormal_return": {
+   "model": "market_adjusted",
+   "estimation_days": 20,
+   "estimation_min_days": 10
+  },
+  "score": {
+   "min_names": 5,
+   "n_groups": 5
+  },
+  "simulation": {
+   "pilot_reps": 200,
+   "final_reps": 2000,
+   "pilot_seed": 101,
+   "final_seed": 202
+  },
+  "report": {
+   "open_minutes": 30,
+   "period_breaks": []
+  },
+  "rival": {
+   "bar_minutes": 5,
+   "lookback_bars": 12,
+   "range_mult": 3.0,
+   "volume_mult": 3.0,
+   "skip_after_alarm": true
+  }
+ },
+ "quality": {
+  "prices": {
+   "rows_in": 34560,
+   "naive_timestamps": 0,
+   "bad_timestamps": 0,
+   "missing_volume": 0,
+   "duplicate_bars": 0,
+   "invalid_ohlc": 0,
+   "outside_session_grid": 0,
+   "rows_used": 34560,
+   "symbols": 9,
+   "days": 40,
+   "bars_per_day": 96,
+   "grid_coverage": 1.0,
+   "first_bar": "2026-01-05 10:00:00+03:00",
+   "last_bar": "2026-02-27 17:55:00+03:00"
+  },
+  "signals": {
+   "rows_in": 163,
+   "naive_timestamps": 0,
+   "bad_timestamps": 0,
+   "bad_direction": 0,
+   "duplicate_rows": 0,
+   "rows_valid": 163,
+   "n_symbols": 8,
+   "first_signal": "2026-01-05 12:00:11+03:00",
+   "last_signal": "2026-02-27 12:43:07+03:00",
+   "n_days": 40,
+   "by_type": {
+    "anomaly": 163
+   },
+   "with_direction": 163
+  }
+ },
+ "decision": "confirmed_conditional",
+ "gate": {
+  "status": "partial",
+  "checks": [
+   {
+    "code": "SYNTHETIC_NULL",
+    "label": "Etkisiz sentetik dünya (aile A)",
+    "status": "not_run",
+    "detail": "Yöntem denetimi dosyası verilmedi."
+   },
+   {
+    "code": "PLACEBO_PRE",
+    "label": "Sinyalden önceki pencere (H1)",
+    "status": "pass",
+    "detail": "120 sahte olay, düzeltilmiş p = 0.849"
+   },
+   {
+    "code": "PLACEBO_SYMBOL",
+    "label": "Aynı an, başka hisse (H1)",
+    "status": "pass",
+    "detail": "103 sahte olay, düzeltilmiş p = 0.255"
+   },
+   {
+    "code": "PLACEBO_DAY",
+    "label": "Aynı hisse ve saat, bir önceki gün (H1)",
+    "status": "pass",
+    "detail": "103 sahte olay, düzeltilmiş p = 0.509"
+   },
+   {
+    "code": "ALARM_ORIGIN",
+    "label": "Alarmın kaynağı (anomaly)",
+    "status": "pass",
+    "detail": "AUC = 0.55. Alarm ile o andaki fiyat hareketi arasında belirgin bir bağ görülmedi."
+   }
+  ]
+ }
+}

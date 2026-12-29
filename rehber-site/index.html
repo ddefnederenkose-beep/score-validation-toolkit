@@ -1,0 +1,146 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="color-scheme" content="light"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sinyal Doğrulama Kiti</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#0b1b3a;--text:#33415c;--soft:#5d6b85;--line:#d9e1ef;--tint:#f3f6fc;--blue:#1553d6;--blue-d:#0e3fa8;--blue-s:#e7eefc;--ok:#0f7a55}
+html{background:#fff}
+body{margin:0;color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;background:linear-gradient(180deg,#eef3fc 0,#fff 340px) no-repeat #fff}
+button,a{font:inherit;color:inherit;cursor:pointer}
+button{background:none;border:0}
+h1,h2,h3,p{margin:0}
+svg{display:block}
+button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+main{width:min(1100px,94%);margin:auto;height:100svh;min-height:680px;max-height:1020px;display:flex;flex-direction:column;padding:2.4vh 0}
+header,footer,.flex,.node,.head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding-bottom:2vh}
+h1{font-size:clamp(21px,2vw,30px);letter-spacing:-.6px;font-weight:700}
+header small{color:var(--soft);font-size:14px}
+.logo{color:var(--blue);padding-right:2px}
+.minor,a{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:8px 13px;font-size:13.5px;font-weight:500;text-decoration:none;transition:border-color .15s,color .15s,background .15s}
+.minor:hover,a:hover{border-color:var(--blue);color:var(--blue)}
+.pill{font-size:13px;color:var(--soft);padding:0 4px;white-space:nowrap}
+.guideBtn{white-space:nowrap}
+.guideBtn.main{background:var(--blue);border-color:var(--blue);color:#fff}
+.guideBtn.main:hover{background:var(--blue-d);border-color:var(--blue-d);color:#fff}
+.map{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;position:relative}
+.inputs{display:grid;grid-template-columns:repeat(3,1fr);width:100%;gap:2%;height:15%}
+.node{position:relative;background:#fff;border:1px solid var(--line);border-radius:12px;padding:0 18px;text-align:left;width:100%;height:100%;box-shadow:0 1px 2px #0b1b3a0a;transition:border-color .15s,box-shadow .15s,transform .15s}
+.node:hover{border-color:var(--blue);box-shadow:0 6px 18px #1553d61f;transform:translateY(-1px)}
+.node b{display:block;font-size:clamp(15px,1.3vw,19px);letter-spacing:-.25px;font-weight:650;color:var(--ink)}
+.node small{display:block;color:var(--soft);font-size:13px;margin-top:1px}
+.node span:nth-child(2){flex:1;min-width:0}
+.icon{color:var(--blue);background:var(--blue-s);padding:9px;border-radius:10px}
+.go{display:none}
+.links{height:9%;width:100%;overflow:visible;color:#9db4e6}
+.row{width:44%;height:13%;position:relative}
+.row .node{padding:0 20px}
+.map>.row:nth-of-type(2) .node{background:var(--blue);border-color:var(--blue);box-shadow:0 8px 22px #1553d633}
+.map>.row:nth-of-type(2) .node b{color:#fff}.map>.row:nth-of-type(2) .node small{color:#d5e1fb}
+.map>.row:nth-of-type(2) .node .icon{background:#ffffff26;color:#fff}
+.map>.row:nth-of-type(2) .node:hover{background:var(--blue-d);border-color:var(--blue-d)}
+.pipe{height:6%;width:2px;background:#9db4e6;position:relative}
+.pipe:after{content:'';position:absolute;bottom:2px;left:-3px;width:6px;height:6px;transform:rotate(45deg);border:solid #9db4e6;border-width:0 2px 2px 0}
+.side{position:absolute;left:calc(100% + 18px);top:50%;transform:translateY(-50%);color:var(--soft);font-size:13px;white-space:nowrap}
+footer{margin-top:2vh;padding:13px 0 0;border-top:1px solid var(--line);color:var(--soft);font-size:14px}
+footer b{color:var(--ink);font-size:18px;margin-right:6px;font-variant-numeric:tabular-nums}
+dialog{width:min(880px,95%);max-height:94svh;border:1px solid var(--line);border-radius:16px;padding:0;background:#fff;color:var(--ink);box-shadow:0 30px 80px #0b1b3a38}
+dialog::backdrop{background:#0b1b3a73}
+.head,.bottom{padding:15px 24px;background:#fff}
+.head{border-bottom:1px solid var(--line)}
+.bottom{border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.bottom span{color:var(--soft);font-size:12px}
+.head small{color:var(--blue);font-size:13px;font-weight:600}
+h2{font-size:23px;letter-spacing:-.5px}
+.close{font-size:22px;line-height:1;width:38px;height:38px;border:1px solid var(--line);border-radius:8px;color:var(--soft)}
+.close:hover{color:var(--blue);border-color:var(--blue)}
+.body{padding:20px 26px}
+/* baslik ve alt satir kaymaz, yalnizca orta bolum kayar */
+dialog{overflow:hidden}
+dialog[open]{display:flex;flex-direction:column}
+.head,.bottom{flex:none}
+#modal .body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;outline:none}
+html:has(dialog[open]){overflow:hidden}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.tabs button{flex:1;padding:10px 8px;color:var(--soft);font-weight:600;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button:hover{color:var(--ink)}
+.tabs .on{color:var(--blue);border-bottom-color:var(--blue)}
+.next{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+.next:hover{background:var(--blue-d);border-color:var(--blue-d);color:#fff}
+.box,.chart{border:1px solid var(--line);background:#fff;border-radius:12px;padding:15px 18px;margin:12px 0}
+.box h3,.chart>b{font-size:15.5px;color:var(--ink)}
+.box p{margin:5px 0 0}
+.idea{background:var(--blue-s);border:0;border-left:3px solid var(--blue);border-radius:4px 12px 12px 4px;margin-top:0}
+.idea h3{font-size:13px;color:var(--blue);font-weight:650}
+.idea p{color:var(--ink);font-size:15.5px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid .box{margin:8px 0}
+p{color:var(--text);margin:6px 0 11px;line-height:1.55}
+h3{font-size:17px}
+strong{color:var(--ink)}
+.mint{color:var(--blue)}.gold{color:var(--ink)}
+.muted{color:var(--soft);font-size:13px}
+.eyebrow{color:var(--soft);font-size:13px;margin:2px 0 4px;font-variant-numeric:tabular-nums}
+.scroll{overflow:auto;margin:14px 0;border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{color:var(--soft);background:var(--tint);font-weight:600;font-size:13px}
+td:first-child{color:var(--ink);font-weight:600}
+td.wrap{white-space:normal;min-width:220px;font-weight:400;color:var(--text)}
+.yes{color:var(--ok);font-weight:600}.wait{color:var(--soft)}
+.bar{display:grid;grid-template-columns:150px 1fr 84px;gap:12px;margin:12px 0;align-items:center}
+.bar span{color:var(--text);font-size:13px}
+.track{height:10px;background:var(--tint);border-radius:99px}
+.fill{height:100%;background:var(--blue);border-radius:99px}
+.bar b{text-align:right;font-variant-numeric:tabular-nums}
+.big{font-size:26px;font-weight:700;letter-spacing:-.5px}
+.timeline{display:flex;gap:6px;margin:16px 0}
+.timeline div{flex:1;background:var(--blue-s);border:1px solid #b9cdf5;border-radius:10px;text-align:center;padding:13px 3px;color:var(--ink);font-weight:600}
+.timeline div:first-child{background:#fff;border:1px dashed #a9b4c8;color:var(--soft)}
+.timeline small{display:block;font-weight:400}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.tiny{display:none}
+.walk{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;padding:12px 0}
+.walk+.walk{border-top:1px solid var(--line)}
+.walk>span{font-weight:700;color:var(--blue);line-height:24px}
+.walk p{margin:3px 0;font-size:14px}
+.walk a{padding:4px 9px;margin:4px 6px 0 0;font-size:12.5px}
+.cmd{display:flex;align-items:center;gap:10px;margin-top:8px;background:var(--tint);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.cmd code{flex:1;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);user-select:all}
+.cmd button{padding:5px 9px;flex:none}
+::selection{background:#c9dafc}
+@media(max-width:900px){.hide{display:none}.row{width:56%}.inputs .node{padding:9px;gap:8px}.inputs .icon{padding:6px}.side{font-size:11.5px;left:calc(100% + 10px)}.inputs small{font-size:11.5px}}
+@media(max-width:680px){main{min-height:700px;width:92%}.side,header small,.logo,.pill{display:none}header{flex-wrap:wrap;gap:8px;padding-bottom:10px}header>.flex:last-child{width:100%;justify-content:flex-start;gap:8px}.guideBtn{font-size:12.5px;padding:7px 10px}.row{width:100%}.node small{font-size:11.5px}.inputs{height:19%}.inputs .node{flex-direction:column;justify-content:center;text-align:center;padding:6px}.inputs .node span:nth-child(2){flex:initial}.inputs .node b{font-size:13px}.inputs .node small{font-size:10.5px}.inputs .icon svg{width:20px;height:20px}.row{height:12%}.pipe{height:4.5%}.links{height:7%}footer{font-size:11px;gap:5px}footer b{font-size:14px;display:block}footer button.minor{padding:6px 8px;font-size:11px}h1{font-size:19px}.body,.head,.bottom{padding:14px}.tabs button{font-size:12.5px;padding:8px 3px}.grid{grid-template-columns:1fr}.bar{grid-template-columns:92px 1fr 64px;font-size:12px}.bottom span{display:none}h2{font-size:19px}.timeline{font-size:12px}.tiny{display:inline-flex}.big{font-size:21px}.cmd{flex-wrap:wrap}.walk{gap:6px}}
+@media(prefers-reduced-motion:reduce){.node,.minor,a{transition:none}.node:hover{transform:none}}
+
+/* referans gorunum: lacivert ust bant, acik gri zemin, duz beyaz kartlar */
+:root{--navy:#131c3a;--ink:#1a1f2c;--text:#3a4150;--soft:#667085;--line:#e1e4ea;--tint:#f4f5f7;--blue:#1d4fd8;--blue-d:#163fae;--blue-s:#eaf0fd}
+html,body{background:var(--tint)}body{overflow-x:hidden}
+main{padding-top:0}
+header{background:var(--navy);color:#fff;margin:0 calc(50% - 50vw) 2vh;padding:14px calc(50vw - 50%)}
+header h1{color:#fff;font-size:clamp(19px,1.7vw,24px);letter-spacing:-.3px}
+header small{color:#c3cae0}
+.logo{color:#fff}
+header .pill{color:#c3cae0}
+header .minor{background:transparent;border-color:#ffffff40;color:#fff}
+header .minor:hover{border-color:#fff;color:#fff;background:#ffffff14}
+header .guideBtn.main{background:#fff;border-color:#fff;color:var(--navy);font-weight:600}
+header .guideBtn.main:hover{background:#e8ecf8;border-color:#e8ecf8;color:var(--navy)}
+header button:focus-visible{outline-color:#fff}
+.node{border-radius:8px;box-shadow:none}
+.node:hover{box-shadow:none;transform:none;border-color:var(--blue);background:#fbfcff}
+.icon{border-radius:8px}
+.map>.row:nth-of-type(2) .node{background:var(--navy);border-color:var(--navy);box-shadow:none}
+.map>.row:nth-of-type(2) .node:hover{background:#1c2850;border-color:#1c2850}
+.links,.pipe{color:#aab4cc}.pipe{background:#aab4cc}.pipe:after{border-color:#aab4cc}
+dialog{border-radius:10px}
+.box,.chart,.scroll,.cmd,.timeline div{border-radius:8px}
+.idea{border-radius:0 8px 8px 0}
+th{background:#f0f1f4;color:var(--ink)}
+.minor,a{border-radius:6px}
+@media(max-width:680px){td:first-child{white-space:normal;min-width:104px}td.wrap{min-width:170px}th,td{padding:9px 10px}}
+</style>
+<main><header><div class="flex"><div class="logo"><svg width="28" height="28" viewBox="0 0 28 28"><path d="M1 15h5l4-10 6 19 5-14 3 5h3" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linejoin="round"/></svg></div><div><h1>Sinyal Doğrulama Kiti</h1><small>Bir adım seçin, örnek veriden sonuca ilerleyin.</small></div></div><div class="flex"><span class="pill">Bütün sayılar sentetik veridendir</span><button class="minor guideBtn main" onclick="matriks()">Matriks alarmı</button><button class="minor guideBtn" onclick="guide()">Nasıl kullanılır?</button><button class="minor hide" onclick="full()" id="full">Tam ekran</button></div></header>
+<section class="map"><div class="inputs" id="inputs"></div><svg class="links" viewBox="0 0 1000 60" preserveAspectRatio="none"><path d="M160 0V16Q160 30 174 30H826Q840 30 840 16V0M500 0V57" stroke="currentColor" stroke-width="2" fill="none"/><path d="M494 50L500 57L506 50" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="500" cy="30" r="4" fill="currentColor"/></svg></section>
+<footer><span><b>99.780</b> fiyat satırı</span><span><b>1.800</b> skor</span><span><b>245</b> alarm</span><button class="minor" onclick="show(8)">Veri kapsamı</button></footer></main>
+<dialog id="modal"><div class="head"><div><small id="kicker"></small><h2 id="title"></h2></div><button class="close" aria-label="Kapat" onclick="modal.close()">×</button></div><div class="body" id="scroller" tabindex="-1"><div class="tabs" id="tabs"></div><div id="content"></div></div><div class="bottom"><button class="minor" id="back">Geri</button><span>Ok tuşları adım değiştirir, Esc kapatır</span><button class="minor next" id="next"></button></div></dialog>
+<script src="data.js"></script><script src="app.js"></script></html>

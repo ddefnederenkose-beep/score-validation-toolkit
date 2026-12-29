@@ -1,0 +1,40 @@
+{
+ "schema_version": "0.1-taslak",
+ "plan_id": "demo-anomaly-v1",
+ "owner": "ornek-analist",
+ "timezone": "Europe/Istanbul",
+ "signal_kind": "event",
+ "bar_minutes": 5,
+ "session": {
+  "open": "10:00",
+  "close": "18:00"
+ },
+ "benchmark_symbol": "INDEX",
+ "signal_name": "Sentetik anomali alarmı",
+ "signal_description": "Kurgusal bir alarm. Rastgele bir anda, tek bir hisse için çalar. Her kayıtta bir yön alanı vardır ama bu örnekteki hipotez yönü kullanmaz. Her alarmdan sonraki altı barda (30 dakika) hisseye özgü oynaklık bilerek yüzde 30 artırılmıştır. Gerçek bir sistemin çıktısı değildir.",
+ "families": {
+  "A": {
+   "alpha": 0.05,
+   "adjust": "holm"
+  }
+ },
+ "hypotheses": [
+  {
+   "id": "H1",
+   "event_type": "anomaly",
+   "target": "parkinson_delta_vs_control",
+   "horizons": [
+    3,
+    6,
+    12
+   ],
+   "primary": 6,
+   "direction": "positive",
+   "family": "A",
+   "min_days": 20,
+   "min_events": 30,
+   "text": "Alarmdan sonraki 30 dakikada oynaklık, aynı hissenin alarm olmayan geçmiş günlerdeki aynı saatine göre artar."
+  }
+ ],
+ "notes": "Ornek taslak. Kurum onayi degildir."
+}
