@@ -25,3 +25,11 @@ A plan is never edited. A change is a new, dated plan that states what changed a
 | 2026-12-16 (second cohort from 2026-12-16; parallel to 2026-12-08d, which stays in force) | `2026-12-16_prereg.json` | `530609c05edd7facc69e7de0d486d819f9e2ad72ddde6375963a00b0fb673b26` |
 | 2026-12-16-bist100 (second cohort; parallel to 2026-12-08-bist100b, which stays in force) | `2026-12-16-bist100_prereg.md` | `ebde915feb9e9e90b569ea0342732ea648f72d64d816e9535cec6d91bfb9317b` |
 | 2026-12-16-bist100 (second cohort; parallel to 2026-12-08-bist100b, which stays in force) | `2026-12-16-bist100_prereg.json` | `85f2b3084d5afed5ce79e9a4665b98998c6478e80f5e711eec09d92a68a4b3c3` |
+| 2026-12-08e (amends 2026-12-08d: admits the 24 and 25 Dec night readings) | `2026-12-08e_prereg.md` | `83b19bf64ca74e565f0ebd84a8d31e05b917f3159626ce6e1720f2c8421f6157` |
+| 2026-12-08e (amends 2026-12-08d: admits the 24 and 25 Dec night readings) | `2026-12-08e_prereg.json` | `a9cdce372dec72ce7ec49d88d5318be8467585ad534e3551d7758643dd80792e` |
+| 2026-12-08-bist100c (amends 2026-12-08-bist100b, same change) | `2026-12-08-bist100c_prereg.md` | `f1a5129b832d94bbff79dd67cfd7ae127d79a55327cb7bf1dea174d56ae8cdaa` |
+| 2026-12-08-bist100c (amends 2026-12-08-bist100b, same change) | `2026-12-08-bist100c_prereg.json` | `e1c0a9fc0f52cc26f72a2812f26824abe4ef240418d261614ad408098f833722` |
+| 2026-12-16b (amends 2026-12-16, same change) | `2026-12-16b_prereg.md` | `50a046162f10c0f445117f6f9716b5319eb646d948bc03bcb93ab7191799e06e` |
+| 2026-12-16b (amends 2026-12-16, same change) | `2026-12-16b_prereg.json` | `c7fd8e26f109f087d9be5fb9921c9a9fb8d7b8b7d5d6d7e224234f51b2bc2409` |
+| 2026-12-16-bist100b (amends 2026-12-16-bist100, same change) | `2026-12-16-bist100b_prereg.md` | `0e4079cb431b09d6bcc06d4a50f2ac2999eaf2811777f9b9b55848113ee8e54a` |
+| 2026-12-16-bist100b (amends 2026-12-16-bist100, same change) | `2026-12-16-bist100b_prereg.json` | `c3f93193a68730187beb33f6d5d403526d8f7412b386963b95b3be87b5e64c47` |
