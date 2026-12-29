@@ -136,3 +136,67 @@ def event_profile(grid, ev: pd.DataFrame, span: int = 12) -> list[dict]:
             rows.append({"offset": j, "n": int(f.sum()), "mean": float(x[f].mean()),
                          "se": float(x[f].std(ddof=1) / np.sqrt(f.sum()))})
     return rows
+
+
+def _group_row(label: str, x: np.ndarray, day: np.ndarray, level: np.ndarray) -> dict:
+    """Bir alt grubun betimleyici ozeti. Standart hata gun kumelidir; test degildir."""
+    n = len(x)
+    row = {"label": label, "n": int(n), "n_days": int(len(np.unique(day))) if n else 0,
+           "mean": None, "se": None, "effect_rel": None}
+    if n:
+        m = float(x.mean())
+        row["mean"] = m
+        _, inv = np.unique(day, return_inverse=True)
+        tot = np.bincount(inv, weights=x - m)
+        if len(tot) > 1:
+            row["se"] = float(np.sqrt((tot ** 2).sum() * len(tot) / (len(tot) - 1)) / n)
+        lv = level[np.isfinite(level)]
+        if len(lv) == n and lv.mean() > 0:
+            row["effect_rel"] = m / float(lv.mean())
+    return row
+
+
+def event_breakdowns(ev: pd.DataFrame, eff: pd.DataFrame, panel, plan: dict) -> list[dict]:
+    """Ana ufukta, analize giren olaylarin alt gruplara gore ortalama etkisi: seans bolumu, onem
+    derecesi, yon etiketi ve alt donem. Yalnizca betimleyicidir: p degeri verilmez, karara ve
+    coklu test duzeltmesine girmez. Alt gruplar arasi fark buradan iddia edilemez."""
+    ok = (eff["reason"] == "").to_numpy()
+    if panel.daily or not ok.any():
+        return []
+    e = ev[ok]
+    x = eff.loc[ok, "effect"].to_numpy(float)
+    day = eff.loc[ok, "day"].to_numpy()
+    level = eff.loc[ok, "control_level"].to_numpy(float) if "control_level" in eff else np.full(len(x), np.nan)
+    out = []
+
+    def add(dim, labels, order):
+        labels = np.asarray(labels, dtype=object)
+        rows = [_group_row(lab, x[labels == lab], day[labels == lab], level[labels == lab]) for lab in order]
+        if sum(r["n"] > 0 for r in rows) >= 1:
+            out.append({"dimension": dim, "rows": rows})
+
+    om = plan["report"]["open_minutes"]
+    if om > 0:
+        first = e["ca"].to_numpy(int) * panel.bar_minutes < om
+        a, b = f"Seansın ilk {om} dakikası", "Seansın geri kalanı"
+        add("Seans bölümü", np.where(first, a, b), [a, b])
+    sev = e["severity"].to_numpy(object) if "severity" in e else np.array([""] * len(e), dtype=object)
+    if (sev != "").any():
+        lab = np.where(sev == "", "(boş)", sev)
+        known = ["düşük", "dusuk", "low", "orta", "medium", "yüksek", "yuksek", "high", "kritik", "critical"]
+        rank = lambda v: (known.index(v.strip().lower()) if v.strip().lower() in known else len(known), v)
+        add("Önem derecesi", lab, sorted(set(lab), key=rank))       # bilinen dereceler artan onem sirasiyla
+    d = e["direction"].to_numpy(float)
+    lab = np.where(d == 1, "Yukarı", np.where(d == -1, "Aşağı", "Nötr ya da boş"))
+    if len(set(lab)) > 1:
+        add("Yön etiketi", lab, [v for v in ("Yukarı", "Aşağı", "Nötr ya da boş") if v in set(lab)])
+    dates = panel.days[e["row"].to_numpy(int)]
+    brk = [np.datetime64(b_, "D") for b_ in plan["report"]["period_breaks"]]
+    if not brk and len(panel.days) >= 2:
+        brk = [panel.days[len(panel.days) // 2]]                 # verilmemisse: verinin iki yarisi
+    if brk:
+        seg = np.searchsorted(np.array(brk), dates, side="right")      # kirilma gunu sonraki doneme aittir
+        names = [f"{brk[0]} öncesi"] + [f"{brk[i - 1]} – {brk[i]} öncesi" for i in range(1, len(brk))] \
+            + [f"{brk[-1]} ve sonrası"]
+        add("Alt dönem", np.array(names, dtype=object)[seg], names)
+    return out

@@ -241,6 +241,88 @@ def rival_events(grid: Grid, ev: pd.DataFrame, kmax: int) -> tuple[pd.DataFrame,
     return out, theta
 
 
+def fixed_rival_events(grid: Grid, ev: pd.DataFrame, kmax: int, plan: dict, with_volume: bool) -> tuple[pd.DataFrame, dict]:
+    """Sabit esikli kiyas kurali (plandaki ``rival`` bolumu).
+
+    Fiyat barlari ``rival.bar_minutes`` uzunlugunda, seans acilisina hizali rakip barlara
+    toplanir. Bir rakip barin araligi (en yuksek - en dusuk), ayni seanstaki onceki
+    ``lookback_bars`` rakip barin ortalama araliginin ``range_mult`` katini asarsa kural calar;
+    hacimli kuralda ayrica barin hacmi onceki ortalama hacmin ``volume_mult`` katini asmalidir.
+    Kural, rakip bar kapandiginda bilinir: sinyal bari rakip barin son fiyat baridir, giris bir
+    sonraki bardir (alarmlarla ayni giris kurali). Ayni hissede, onceki tutulan sinyalin en uzun
+    penceresi bitmeden gelen sinyal atilir (alarmlarla ayni ortusme kurali).
+
+    ``rival.skip_after_alarm`` aciksa (varsayilan), analize giren bir alarmin sinyal barindan sonra
+    ve en uzun penceresi bitmeden calan kiyas sinyali yarisa girmez. Boyle bir sinyal alarmin isaret
+    ettigi hareketin icindedir; alarmin gercek bir etkisi varsa onu rakibe yazar ve yarisi alarmin
+    aleyhine bozar (olcum: etki iki katken guc binde 4; kural acikken yuzde 81). Kural yalnizca alarm
+    ve kiyas sinyallerinin zamanina bakar, sonuclara bakmaz.
+
+    Yalnizca alarm ani ve oncesindeki fiyatlara bakar; sonuclara bakmaz. Evren: sinyal
+    dosyasinda analize giren en az bir alarmi olan hisseler."""
+    p, rv = grid.p, plan["rival"]
+    cols = ["s", "row", "ca", "ce", "day", "direction", "reason"]
+    info = {"bar_minutes": rv["bar_minutes"], "lookback_bars": rv["lookback_bars"], "range_mult": rv["range_mult"],
+            **({"volume_mult": rv["volume_mult"]} if with_volume else {})}
+    okev = ev[ev["reason"] == ""]
+    if p.daily or not len(okev):
+        return pd.DataFrame(columns=cols), info
+    m, n = rv["bar_minutes"] // p.bar_minutes, rv["lookback_bars"]
+    R = grid.C // m
+    syms = np.unique(okev["s"].to_numpy())
+    shp = (len(syms), p.c.shape[1], R, m)
+    h = p.h[syms][:, :, :R * m].reshape(shp)
+    l = p.l[syms][:, :, :R * m].reshape(shp)
+    full = np.isfinite(h).all(axis=3) & np.isfinite(l).all(axis=3)
+    with np.errstate(invalid="ignore"):
+        rng_ = np.where(full, np.nanmax(np.where(np.isfinite(h), h, -np.inf), axis=3)
+                        - np.nanmin(np.where(np.isfinite(l), l, np.inf), axis=3), np.nan)
+
+    def over(x, mult):
+        """x > mult * (ayni seanstaki onceki n degerin ortalamasi); onceki n deger eksiksiz olmali."""
+        hit = np.zeros(x.shape, bool)
+        if R > n:
+            cs, cn = _cum(x)
+            prev = (cs[:, :, n:-1] - cs[:, :, :-n - 1]) / n
+            okp = (cn[:, :, n:-1] - cn[:, :, :-n - 1]) == n
+            with np.errstate(invalid="ignore"):
+                hit[:, :, n:] = okp & (prev > 0) & np.isfinite(x[:, :, n:]) & (x[:, :, n:] > mult * prev)
+        return hit
+
+    hit = over(rng_, rv["range_mult"])
+    if with_volume:
+        if p.v is None:
+            return pd.DataFrame(columns=cols), {**info, "no_volume": True}
+        v = p.v[syms][:, :, :R * m].reshape(shp)
+        vol = np.where(np.isfinite(v).all(axis=3), np.where(np.isfinite(v), v, 0).sum(axis=3), np.nan)
+        info["no_volume"] = bool(not (np.isfinite(vol) & (vol > 0)).any())
+        hit &= over(vol, rv["volume_mult"])
+    info["n_fired"] = int(hit.sum())
+    rows = []
+    for si, ri, ji in zip(*np.nonzero(hit)):
+        ca = (ji + 1) * m - 1
+        if ca + 1 < p.bars_on(ri):                       # giris bari seansin icinde kalmali
+            rows.append((syms[si], ri, ca))
+    rows.sort(key=lambda t: (t[0], t[1], t[2]))
+    info["n_after_alarm"] = 0
+    if rv.get("skip_after_alarm"):
+        # alarmin kendi penceresi icinde calan kiyas sinyali, alarmin isaret ettigi hareketin
+        # parcasidir: alarmin etkisi varsa onu rakibe yazar. Bu sinyaller yarisa girmez.
+        win = {}
+        for s, r, ca, ce in zip(okev["s"], okev["row"], okev["ca"], okev["ce"]):
+            win.setdefault((int(s), int(r)), []).append((int(ca), int(ce) + kmax))
+        kept = [t for t in rows if not any(a < t[2] < b for a, b in win.get((int(t[0]), int(t[1])), ()))]
+        info["n_after_alarm"] = len(rows) - len(kept)
+        rows = kept
+    out, last = [], {}
+    for s, r, ca in rows:
+        if (s, r) in last and ca + 1 < last[(s, r)]:
+            continue
+        last[(s, r)] = ca + 1 + kmax
+        out.append((s, r, ca, ca + 1, r, np.nan, ""))
+    return pd.DataFrame(out, columns=cols).astype({"s": int, "row": int, "ca": int, "ce": int, "day": int}), info
+
+
 def placebo_frames(grid: Grid, ev: pd.DataFrame, k: int) -> dict[str, pd.DataFrame]:
     """Etkinin OLMAMASI gereken uc sahte olay kumesi (negatif kontrol). Gercek sonuca bakmaz.
 
@@ -292,11 +374,13 @@ def event_effects(grid: Grid, ev: pd.DataFrame, target: str, k: int, plan: dict)
     L, need, nn = ctl["lookback_days"], ctl["min_controls"], ctl["n_nearest"]
     for s, row, ca, ce, day, direction, reason in zip(ev["s"], ev["row"], ev["ca"], ev["ce"],
                                                      ev["day"], ev["direction"], ev["reason"]):
-        eff, n_ctl = np.nan, 0
+        eff, n_ctl, level = np.nan, 0, np.nan
         if not reason:
             one = np.array([row])
-            if ce + k > grid.C:
-                reason = "PENDING" if _pending(p, row, ce, k) else "SESSION_END"
+            if ce + k > p.bars_on(row):
+                # yarim gunde pencere erken kapanisi asiyorsa veri hic gelmeyecektir
+                half = p.bars_on(row) < grid.C
+                reason = "PENDING" if (not half and _pending(p, row, ce, k)) else "SESSION_END"
             elif target == "car":
                 v = grid.car(s, one, np.array([ce]), k)[0]
                 if not np.isfinite(v):
@@ -387,14 +471,17 @@ def event_effects(grid: Grid, ev: pd.DataFrame, target: str, k: int, plan: dict)
                     else:
                         cm = cval[ok].mean()
                         eff = ((post[0] - pre[0]) if target == "parkinson_delta_vs_control" else abs(own_car)) - cm
+                        # goreli etki icin olagan duzey: kontrol pencerelerinde ayni olcunun
+                        # ortalamasi (mutlak CAR ya da sonraki pencere oynakligi)
+                        level = float(cpost[ok].mean()) if target == "parkinson_delta_vs_control" else float(cm)
                         # etki = olay degeri - kontrol ortalamasi. Kontrol ortalamasinin gurultusu,
                         # kontrol pencerelerinin ait oldugu gunlerden gelir ve ayni pencereyi
                         # kullanan butun olaylara ortaktir. Her pencerenin sapmasi kendi gunune
                         # yazilir (toplamlari sifirdir, etkiyi degistirmez).
                         ctl_day.append((c_ce if p.daily else c_rows)[ok])
                         ctl_val.append(-(cval[ok] - cm) / n_ctl)
-        rows_out.append((eff, reason, n_ctl, day))
-    out = pd.DataFrame(rows_out, columns=["effect", "reason", "n_controls", "day"], index=ev.index)
+        rows_out.append((eff, reason, n_ctl, day, level if not reason else np.nan))
+    out = pd.DataFrame(rows_out, columns=["effect", "reason", "n_controls", "day", "control_level"], index=ev.index)
     out.attrs["control_day"] = np.concatenate(ctl_day) if ctl_day else np.zeros(0, int)
     out.attrs["control_value"] = np.concatenate(ctl_val) if ctl_val else np.zeros(0)
     return out

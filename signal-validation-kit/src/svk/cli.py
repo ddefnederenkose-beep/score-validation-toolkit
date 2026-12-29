@@ -74,6 +74,7 @@ DEMO_WORLDS = {"anomaly": {"vol_effect": 0.3, "n_days": 40},
 def default_audit(plan: dict, reps: int, seed: int, with_power: bool = True) -> dict:
     """Planin sinyal turune uyan etkisiz dunyalarda yanlis pozitif orani ve guc egrisi."""
     from .simulation import fpr_audit, power_curve
+    fixed = []
     if plan["signal_kind"] == "event":
         nulls = {"Rastgele zamanlı alarm": {},
                  "Fiyat hareketiyle tetiklenen alarm": {"alarm": "triggered", "trigger_mult": 3.5}}
@@ -87,6 +88,31 @@ def default_audit(plan: dict, reps: int, seed: int, with_power: bool = True) -> 
             notes["Rastgele zamanlı alarm"] = (
                 "Güç eğrisindeki etki, rastgele zamanlı bir alarmın ardına gömülen oynaklık artışıdır. "
                 "Alarm ancak bu artış, basit kuralın ardından kendiliğinden görülen artışı geçerse kazanır.")
+        fixed = sorted({h["versus"] for h in plan["hypotheses"] if h.get("versus") in ("range_rule", "range_volume_rule")})
+        if fixed:
+            # sabit esikli kiyas kurali: alarm kismen ayni fiyat hareketinden turese de fiyat disi
+            # bilgisi yoksa yarisi kazanmamali. Ayni oranin daha secici hali olan alarm bilgi amaclidir.
+            rb = plan["rival"]
+            nulls = {"Rastgele zamanlı alarm": {},
+                     "Kıyas kuralının gürültülü hali": {"alarm": "mixed", "price_weight": 0.6,
+                                                        "mix_bar": rb["bar_minutes"] // plan["bar_minutes"],
+                                                        "mix_lookback": rb["lookback_bars"]},
+                     "Kıyas kuralının daha seçici hali": {"alarm": "mixed", "price_weight": 1.0, "event_rate": 0.2,
+                                                          "mix_bar": rb["bar_minutes"] // plan["bar_minutes"],
+                                                          "mix_lookback": rb["lookback_bars"]}}
+            notes = {"Rastgele zamanlı alarm": notes["Rastgele zamanlı alarm"],
+                     "Kıyas kuralının gürültülü hali":
+                     "Alarm, kıyas kuralının baktığı aralık oranının gürültü eklenmiş halinden türer; fiyat dışı "
+                     "bilgisi yoktur ve sonrasına etki gömülmemiştir.",
+                     "Kıyas kuralının daha seçici hali":
+                     "Alarm tamamen fiyattan, kıyas kuralının baktığı aynı aralık oranından türer, ama daha seyrek çalar "
+                     "(yalnızca en uç oranlarda). Fiyat dışı bilgisi yoktur. Bilgi amaçlıdır, karara bağlanmaz: bu "
+                     "dünyada yarışın sık kazanılması beklenir ve yarışın neyi gösterdiğini hatırlatır. Yarışı kazanmak, "
+                     "alarmın bu kıyas kuralından daha iyi an seçtiğini gösterir; alarmın fiyat dışı bilgi taşıdığını "
+                     "tek başına kanıtlamaz."}
+        if all(h["target"] == "car" for h in plan["hypotheses"]):
+            # yonlu getiri iddiasinda guc, gomulu yonlu getiriyle olculur (bar basina, oran olarak)
+            param, vals = "drift_effect", [0.0001, 0.0002, 0.0004, 0.0008]
     else:
         base = {"kind": "score", "n_symbols": 30, "n_days": 60}
         nulls = {"Bilgisiz, kalıcı skor": dict(base)}
@@ -96,6 +122,8 @@ def default_audit(plan: dict, reps: int, seed: int, with_power: bool = True) -> 
     gate_worlds = list(nulls)
     if plan["signal_kind"] == "event" and not any(h.get("versus") for h in plan["hypotheses"]):
         gate_worlds = ["Rastgele zamanlı alarm"]
+    elif plan["signal_kind"] == "event" and fixed:
+        gate_worlds = ["Rastgele zamanlı alarm", "Kıyas kuralının gürültülü hali"]
     a = {"label": f"{reps}", "reps": reps, "seed": seed, "notes": notes, "gate_worlds": gate_worlds,
          "null_worlds": {n: fpr_audit(plan, w, reps, seed) for n, w in nulls.items()}}
     if with_power:
@@ -119,11 +147,17 @@ def bind_audit(audit: dict, info: dict, plan: dict, *, signals=None, prices=None
 
 
 def _fpr_line(r: dict, reps: int) -> str:
+    from .simulation import audit_row
+    r = audit_row(r["false_rejects"], reps, r["alpha"], r.get("tested_reps"))    # sayimdan, kapiyla ayni yorum
+    den = r["denominator"]
+    if not den:
+        return f"SINANMADI: {reps} tekrarin hicbirinde bu aile sinanamadi; oran hesaplanmadi, denetim kanit sayilmaz"
     crit = "kriter karsilandi" if r["criterion"] == "met" else "KRITER KARSILANMADI"
     stat = {"above": "aralik kriterin ustunde", "below": "aralik kriterin altinda",
             "consistent": "aralik kriteri iceriyor"}[r["statistical"]]
-    return (f"{r['false_rejects']}/{reps} = {r['rate']:.3f}  [{r['ci'][0]:.3f}, {r['ci'][1]:.3f}]  "
-            f"kriter {r['alpha']:g}: {crit}; {stat}")
+    tested = f"  (sinanan tekrar: {r['tested_reps']}/{reps})" if "tested_reps" in r else ""
+    return (f"{r['false_rejects']}/{den} = {r['rate']:.3f}  [{r['ci'][0]:.3f}, {r['ci'][1]:.3f}]  "
+            f"kriter {r['alpha']:g}: {crit}; {stat}{tested}")
 
 
 def _write_report(res: dict, out: Path) -> None:

@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from . import SCHEMA_VERSION, __version__
-from .event import alarm_origin, Grid, drop_overlaps, event_effects, placebo_frames, rival_events
+from .event import alarm_origin, fixed_rival_events, Grid, drop_overlaps, event_effects, placebo_frames, rival_events
 from .io import load_prices, load_signals, locate
 from .lock import LockError, load_lock, plan_hash, sha256_file
 from .score import cross_sections, staleness, symbol_permutation_p
@@ -49,14 +49,20 @@ def _event_placebos(grid, ev, h, plan) -> list[dict]:
     return rows
 
 
-def _fpr_check(code, label, k, reps, alpha, min_reps):
+def _fpr_check(code, label, k, reps, alpha, min_reps, tested=None):
     """Bir yanlis dogrulama sayimini kapi satirina cevirir. Dosyadaki oran ve aralik alanlarina
     guvenilmez; sayimdan yeniden hesaplanir."""
-    from .simulation import fpr_row
-    r = fpr_row(int(k), int(reps), alpha)
-    base = f'{r["false_rejects"]}/{reps} = %{r["rate"] * 100:.1f} (kriter %{alpha * 100:g}; %95 aralık %{r["ci"][0] * 100:.1f} – %{r["ci"][1] * 100:.1f})'
-    if reps < min_reps:
+    from .simulation import audit_row
+    r = audit_row(int(k), int(reps), alpha, tested)     # komut satiri ve raporla ayni payda, ayni yorum
+    den = r["denominator"]
+    base = (f'{r["false_rejects"]}/{den} = %{r["rate"] * 100:.1f} (kriter %{alpha * 100:g}; %95 aralık '
+            f'%{r["ci"][0] * 100:.1f} – %{r["ci"][1] * 100:.1f})' if den else "Oran hesaplanamadı.")
+    if int(reps) < min_reps:
         status, why = "not_run", f"Tekrar sayısı yetersiz: en az {min_reps} gerekir. "
+    elif den < max(min_reps, 1):
+        # sinanmayan tekrar yanlis dogrulama uretemez: "0 yanlis dogrulama" burada kanit degildir
+        status, why = "not_run", (f"Denetim dünyasında bu aile yalnızca {den} tekrarda sınanabildi "
+                                  f"(en az {min_reps} gerekir); kalanlarda veri yetersiz kaldı. Sayım kanıt sayılmaz. ")
     elif r["statistical"] == "above":
         status, why = "fail", "Aralığın tamamı kriterin üstünde: yöntem bu dünyada fazla doğruluyor. "
     elif r["criterion"] == "not_met":
@@ -124,7 +130,8 @@ def evaluate_gate(plan: dict, res: dict, audit: dict | None) -> dict:
                 continue
             seen.add(fam)
             checks.append(_fpr_check("SYNTHETIC_NULL", f"Etkisiz sentetik dünya: {name} (aile {fam})",
-                                     r["false_rejects"], worlds[name]["reps"], fams[fam]["alpha"], g["min_audit_reps"]))
+                                     r["false_rejects"], worlds[name]["reps"], fams[fam]["alpha"], g["min_audit_reps"],
+                                     r.get("tested_reps")))
     for fam in fams:
         if fam not in seen:
             checks.append({"code": "SYNTHETIC_NULL", "label": f"Etkisiz sentetik dünya (aile {fam})", "status": "not_run",
@@ -137,7 +144,8 @@ def evaluate_gate(plan: dict, res: dict, audit: dict | None) -> dict:
             if fam in fams:
                 got.add(fam)
                 checks.append(_fpr_check("DATA_SHUFFLE", f"Kendi veride kesit içi karıştırma (aile {fam})",
-                                         r["false_rejects"], dp["reps"], fams[fam]["alpha"], g["min_audit_reps"]))
+                                         r["false_rejects"], dp["reps"], fams[fam]["alpha"], g["min_audit_reps"],
+                                         r.get("tested_reps")))
         for fam in fams:
             if fam not in got:
                 checks.append({"code": "DATA_SHUFFLE", "label": f"Kendi veride kesit içi karıştırma (aile {fam})",
@@ -179,7 +187,7 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placeb
     grid = Grid(panel, plan)
     loc = locate(sig, panel, plan)
     inf = plan["inference"]
-    members, flow, decay, placebos, origin = [], {}, [], [], {}
+    members, flow, decay, placebos, origin, breakdowns = [], {}, [], [], {}, []
     if placebo is None:
         placebo = not light
     kmax = max(k for h in plan["hypotheses"] for k in h["horizons"])
@@ -187,7 +195,15 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placeb
         grid.mark_events(loc, kmax)
         for h in plan["hypotheses"]:
             ev = drop_overlaps(loc[loc["event_type"] == h["event_type"]], kmax)
-            rival, theta = rival_events(grid, ev, kmax) if h.get("versus") else (None, None)
+            rival, theta, rinfo = None, None, None
+            if h.get("versus") == "naive_trigger":
+                rival, theta = rival_events(grid, ev, kmax)
+            elif h.get("versus"):
+                rival, rinfo = fixed_rival_events(grid, ev, kmax, plan, h["versus"] == "range_volume_rule")
+                if rinfo.get("no_volume"):
+                    from .io import InputError
+                    raise InputError("RIVAL_NEEDS_VOLUME", f"{h['id']}: hacim kosullu kiyas kurali icin fiyat "
+                                                           "dosyasinda sifirdan buyuk hacim degerleri gerekir")
             # negatif kontroller: yalnizca kontrollu hedefte ve rakipsiz olcumde anlamlidir
             gated = h["target"] != "car" and rival is None
             if placebo and plan["gate"]["enabled"] and gated:
@@ -203,6 +219,10 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placeb
             for k in h["horizons"]:
                 eff = event_effects(grid, ev, h["target"], k, plan)
                 ok = eff["reason"] == ""
+                if not light and k == h["primary"]:
+                    from .health import event_breakdowns
+                    breakdowns += [{"hypothesis": h["id"], "horizon": k, **b}
+                                   for b in event_breakdowns(ev, eff, panel, plan)]
                 if rival is not None:
                     # yaris: gercek alarmlarin ortalama etkisi - basit rakip kuralin ortalama etkisi
                     reff = event_effects(grid, rival, h["target"], k, plan)
@@ -212,30 +232,71 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placeb
                                             n_resamples=inf["n_resamples"], block_days=inf["block_days"],
                                             rng=rng_for(inf["seed"], f"{h['id']}|{k}"),
                                             direction=h["direction"])
-                    key = lambda d: set(zip(d["s"], d["row"], d["ca"]))  # noqa: E731
-                    shared = len(key(ev[ok.to_numpy()]) & key(rival[rok.to_numpy()]))
+                    a_ok, r_ok = ev[ok.to_numpy()], rival[rok.to_numpy()]
+                    if rinfo is None:
+                        key = lambda d: set(zip(d["s"], d["row"], d["ca"]))  # noqa: E731
+                        shared = len(key(a_ok) & key(r_ok))
+                        near = None
+                    else:
+                        # sabit kuralda rakip bar birkac fiyat barini kapsar: alarm, rakip barin
+                        # icinde ya da kapanisindan sonraki bir rakip bar suresi icinde caldiysa
+                        # ikisi ayni hareketi isaret ediyor sayilir
+                        mb = plan["rival"]["bar_minutes"] // plan["bar_minutes"]
+                        rk = {}
+                        for s_, r_, c_ in zip(r_ok["s"], r_ok["row"], r_ok["ca"]):
+                            rk.setdefault((s_, r_), []).append(c_)
+                        near = np.array([any(c - mb < ca_ <= c + mb for c in rk.get((s_, r_), ()))
+                                         for s_, r_, ca_ in zip(a_ok["s"], a_ok["row"], a_ok["ca"])], bool)
+                        ak = {}
+                        for s_, r_, c_ in zip(a_ok["s"], a_ok["row"], a_ok["ca"]):
+                            ak.setdefault((s_, r_), []).append(c_)
+                        shared = int(sum(any(c - mb < ca_ <= c + mb for ca_ in ak.get((s_, r_), ()))
+                                         for s_, r_, c in zip(r_ok["s"], r_ok["row"], r_ok["ca"])))
                     distinct = int(min(ok.sum(), rok.sum()) - shared)
-                    same_rule = distinct < plan["control"]["rival_min_distinct"]
+                    mind = plan["control"]["rival_min_distinct"]
+                    short = False
+                    if rinfo is None:
+                        same_rule = distinct < mind
+                    else:
+                        # sabit kuralin sinyal sayisi alarm sayisindan cok farkli olabilir. Iki kume
+                        # ancak iki tarafta da ayrisan olay azsa "ayni kural" sayilir; rakip kural
+                        # planda istenen asgari olay sayisina ulasmiyorsa fark sinanamaz.
+                        distinct = int(max((~near).sum(), rok.sum() - shared))
+                        same_rule = bool((~near).sum() < mind and rok.sum() - shared < mind)
+                        short = bool(rok.sum() < h["min_events"])
                     if same_rule and res["effect"] is not None:
                         # alarm ile rakip neredeyse ayni barlarda: fark birkac olaya dayanir,
                         # guvenilir bir test kurulamaz. Alarm rakibi gecmis sayilmaz.
                         res.update(p=1.0, t=None, se=None, ci=None)
+                    if short:
+                        res.update(p=None, t=None, se=None, ci=None)
                     members.append(_member(h, k, res, {
-                        "method": "bootstrap_diff",
+                        "method": "bootstrap_diff", **({"force_status": "insufficient_data"} if short else {}),
                         "unit": "getiri" if "car" in h["target"] else "bar oynakligi",
                         "excluded": dict(Counter(eff.loc[~ok, "reason"])), "n_in": len(eff),
                         "mean_controls": float(eff.loc[ok, "n_controls"].mean()) if ok.any() else None,
-                        "versus": {"rule": "naive_trigger", "threshold": theta,
-                                   "lookback_bars": plan["control"]["trigger_lookback_bars"],
+                        "versus": {**({"rule": "naive_trigger", "threshold": theta,
+                                      "lookback_bars": plan["control"]["trigger_lookback_bars"]} if rinfo is None
+                                     else {"rule": h["versus"], **rinfo,
+                                           # betimleyici: rakip kuralin calmadigi anlardaki alarmlar
+                                           "n_alarm_only": int((~near).sum()),
+                                           "effect_alarm_only": float(eff.loc[ok, "effect"].to_numpy()[~near].mean())
+                                           if (~near).any() else None}),
                                    "n_rival": int(rok.sum()),
                                    "effect_alarm": float(eff.loc[ok, "effect"].mean()) if ok.any() else None,
                                    "effect_rival": float(reff.loc[rok, "effect"].mean()) if rok.any() else None,
-                                   "shared": shared, "distinct": distinct, "same_rule": bool(same_rule)}}))
+                                   "shared": shared, "distinct": distinct, "same_rule": bool(same_rule),
+                                   "rival_short": short}}))
                     continue
                 res = event_test(eff, ok, inf, rng_for(inf["seed"], f"{h['id']}|{k}"), h["direction"])
                 excl = dict(Counter(eff.loc[~ok, "reason"]))
+                extra_rel = {}
+                if "control" in h["target"] and ok.any() and res["effect"] is not None:
+                    # goreli etki: ortalama etki / kontrol pencerelerindeki olagan duzey
+                    lvl = float(eff.loc[ok, "control_level"].mean())
+                    extra_rel = {"control_level": lvl, "effect_rel": res["effect"] / lvl if lvl > 0 else None}
                 members.append(_member(h, k, res, {"unit": "getiri" if "car" in h["target"] else "bar oynakligi",
-                                                   "method": inf["event_method"],
+                                                   "method": inf["event_method"], **extra_rel,
                                                    "excluded": excl, "n_in": len(eff),
                                                    "mean_controls": float(eff.loc[ok, "n_controls"].mean()) if ok.any() and "control" in h["target"] else None}))
     else:
@@ -283,7 +344,7 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placeb
     for m in members:
         h = hyp[m["hypothesis"]]
         need_n = h["min_events"] if plan["signal_kind"] == "event" else 0
-        if m["n_days"] < h["min_days"] or m["n"] < need_n:
+        if m.pop("force_status", None) or m["n_days"] < h["min_days"] or m["n"] < need_n:
             m["status"] = "insufficient_data"
             m["p_used"] = None
         elif m["p"] is None:
@@ -307,7 +368,11 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placeb
             me = hyp[m["hypothesis"]].get("min_effect")
             if m["decision"] == "reject" and me is not None and abs(m["effect"]) < me:
                 m["decision"] = "reject_below_min_effect"
-    out = {"members": members, "any_reject": any(m["decision"].startswith("reject") for m in members),
+            mr = hyp[m["hypothesis"]].get("min_effect_rel")
+            if m["decision"] == "reject" and mr is not None and (
+                    m.get("effect_rel") is None or abs(m["effect_rel"]) < mr):
+                m["decision"] = "reject_below_min_effect"
+    out = {"members": members, "any_reject": any(m["decision"] == "reject" for m in members),
            "placebo": placebos, "origin": list(origin.values())}
     if light:
         return out
@@ -322,6 +387,7 @@ def analyze(plan: dict, panel, sig: pd.DataFrame, *, light: bool = False, placeb
         out["health"] = {"scores": score_health(sig)}
     else:
         out["event_types"] = dict(Counter(loc["event_type"]))
+        out["breakdowns"] = breakdowns
         out["health"] = {"events": event_health(loc, panel),
                          "profile": {et: event_profile(grid, drop_overlaps(loc[loc["event_type"] == et], kmax))
                                      for et in sorted({h["event_type"] for h in plan["hypotheses"]})}}

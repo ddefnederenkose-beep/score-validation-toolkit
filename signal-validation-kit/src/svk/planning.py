@@ -73,9 +73,9 @@ def lint_plan(plan: dict) -> list[dict]:
             out.append(_f("TWO_SIDED", "info",
                           f"{hid}: iki yönlü. Beklenen yön biliniyorsa tek yönlü iddia daha güçlüdür; "
                           "bilinmiyorsa bu seçim doğrudur."))
-        if "min_effect" not in h:
+        if "min_effect" not in h and "min_effect_rel" not in h:
             out.append(_f("NO_MIN_EFFECT", "info",
-                          f"{hid}: min_effect yok. İstatistiksel olarak anlamlı ama pratikte önemsiz bir "
+                          f"{hid}: min_effect ya da min_effect_rel yok. İstatistiksel olarak anlamlı ama pratikte önemsiz bir "
                           "etki de doğrulama sayılır."))
         if bm != 1440:
             over = [k for k in h["horizons"] if k >= bars]
@@ -97,7 +97,8 @@ def lint_plan(plan: dict) -> list[dict]:
                 out.append(_f("TRIGGER_RISK", "info",
                               f"{hid}: alarm fiyat hareketinin kendisinden türüyorsa bu ölçüm alarmı değil "
                               "hareketin devamını ölçer. Plasebo testleri bunu yakalamak için vardır; "
-                              "alarm kuralı biliniyorsa versus: naive_trigger ile yarış daha doğrudur."))
+                              "alarm kuralı biliniyorsa yarış (versus: naive_trigger, ya da kıyas kuralı belliyse "
+                              "range_rule / range_volume_rule) daha doğrudur."))
         if kind == "event" and h["target"] == "car" and h["direction"] != "two_sided":
             out.append(_f("NEEDS_DIRECTION", "info",
                           f"{hid}: yönlü getiri iddiası, sinyal dosyasında her olay için yön alanı ister."))

@@ -158,7 +158,7 @@ def _power_svg(pc):
         out.append(f'<line x1="{L}" y1="{y(p):.1f}" x2="{W - 110}" y2="{y(p):.1f}" stroke="#d9dee4"/>'
                    f'<text x="{L - 6}" y="{y(p) + 4:.1f}" font-size="12" text-anchor="end" fill="#5b6672">%{int(p * 100)}</text>')
     for e in effs:
-        out.append(f'<text x="{x(e):.1f}" y="{H - 18}" font-size="12" text-anchor="middle" fill="#5b6672">{_num(e, 2)}</text>')
+        out.append(f'<text x="{x(e):.1f}" y="{H - 18}" font-size="12" text-anchor="middle" fill="#5b6672">{_num(e, 2 if abs(e) >= 0.01 else 5)}</text>')
     out.append(f'<text x="{(L + W - 110) / 2}" y="{H - 2}" font-size="12" text-anchor="middle" fill="#5b6672">gömülü etki ({E(pc["param"])})</text>')
     for i, d in enumerate(days):
         pts = [(x(r["effect"]), y(r["power"])) for r in rows if r["n_days"] == d]
@@ -174,20 +174,26 @@ def _audit_html(a):
         return ('<div class="box wait"><b>Yöntem denetimi bu çalıştırmaya eklenmedi.</b> '
                 'Yanlış pozitif oranı ve güç eğrisi için <code>svk audit</code> çalıştırıp çıktısını '
                 '<code>--audit</code> ile verin.</div>')
-    from .simulation import fpr_row
-    crit = {"met": ("Karşılandı", "ok"), "not_met": ("Karşılanmadı", "bad")}
+    from .simulation import audit_row
+    crit = {"met": ("Karşılandı", "ok"), "not_met": ("Karşılanmadı", "bad"), "not_tested": ("Sınanmadı", "wait")}
     stat = {"above": ("Kriterin üstünde", "bad"), "consistent": ("Kriterden ayırt edilemiyor", "wait"),
-            "below": ("Kriterin altında", "ok")}
+            "below": ("Kriterin altında", "ok"), "not_tested": ("Sınanmadı", "wait")}
 
-    def cells(k, reps, alpha):
-        r = fpr_row(int(k), int(reps), alpha)       # dosyadaki turetilmis alanlara degil sayima bakilir
-        return [reps, r["false_rejects"], _pct(r["rate"]), _pct(alpha),
+    def cells(k, reps, alpha, tested=None):
+        r = audit_row(int(k), int(reps), alpha, tested)   # dosyadaki turetilmis alanlara degil sayima bakilir
+        if not r["denominator"]:
+            return [reps, r["denominator"], r["false_rejects"], "–", _pct(alpha),
+                    _Raw(f'<span class="pill {crit["not_tested"][1]}">{crit["not_tested"][0]}</span>'), "–",
+                    _Raw(f'<span class="pill {stat["not_tested"][1]}">{stat["not_tested"][0]}</span>')]
+        return [reps, r["denominator"], r["false_rejects"], _pct(r["rate"]), _pct(alpha),
                 _Raw(f'<span class="pill {crit[r["criterion"]][1]}">{crit[r["criterion"]][0]}</span>'),
                 f'{_pct(r["ci"][0])} – {_pct(r["ci"][1])}',
                 _Raw(f'<span class="pill {stat[r["statistical"]][1]}">{stat[r["statistical"]][0]}</span>')]
 
-    cols = ["Tekrar", "Yanlış ret", "Oran", "Kriter", "Kabul kriteri", "%95 aralık", "İstatistiksel durum"]
-    rows = [[name, f] + cells(r["false_rejects"], w["reps"], r["alpha"])
+    cols = ["Tekrar", "Sınanan tekrar", "Yanlış doğrulama", "Oran", "Kriter", "Kabul kriteri", "%95 aralık", "İstatistiksel durum"]
+    gw = a.get("gate_worlds") or list(a.get("null_worlds", {}))
+    rows = [[name if name in gw else name + " (bilgi amaçlı, karara bağlanmaz)", f]
+            + cells(r["false_rejects"], w["reps"], r["alpha"], r.get("tested_reps"))
             for name, w in a.get("null_worlds", {}).items() for f, r in w["families"].items()]
     h = (f'<p>Etkisiz sentetik dünyalarda bütün karar süreci {E(str(a.get("label", "")))} tekrar edildi. Yanlış pozitif, '
          'ailede en az bir hipotezin doğrulanmış sayılmasıdır. İki soru ayrı yanıtlanır. <b>Kabul kriteri</b> kesin bir '
@@ -198,21 +204,26 @@ def _audit_html(a):
         h += (f'<p class="mut">Bu denetim şu plana ve yönteme bağlıdır: plan <code>{E(str(bd.get("plan_id")))}</code>, '
               f'özet <code>{E(str(bd.get("plan_sha256"))[:16])}…</code>, yöntem sürümü <code>{E(str(bd.get("method_version")))}</code>. '
               'Başka bir planın, sürümün ya da verinin denetimi kabul edilmez.</p>')
-    h += _table(["Etkisiz dünya", "Aile"] + cols, rows, (2, 3, 4, 5, 7))
+    h += _table(["Etkisiz dünya", "Aile"] + cols, rows, (2, 3, 4, 5, 6, 8))
+    h += ('<p class="mut">Sınanan tekrar: ailede en az bir hipotezin yeterli veriyle gerçekten sınandığı tekrar sayısı. '
+          'Sınanmayan tekrar yanlış doğrulama üretemez; oran her yerde (bu tablo, komut satırı, karar kapısı) sınanan tekrarlar '
+          'üzerinden hesaplanır. Hiçbir tekrar sınanmadıysa oran yazılmaz. Sayı planda istenen asgari tekrarın altındaysa sayım '
+          'kanıt sayılmaz ve denetim yapılmamış kabul edilir. Yanlış doğrulama, ana analizle aynı kuralla sayılır: istatistiksel '
+          'eşiği geçen ama planın asgari etkisinin altında kalan sonuç doğrulama değildir.</p>')
     if a.get("data_placebo"):
         dp = a["data_placebo"]
-        prow = [[f] + cells(r["false_rejects"], dp["reps"], r["alpha"]) for f, r in dp["families"].items()]
+        prow = [[f] + cells(r["false_rejects"], dp["reps"], r["alpha"], r.get("tested_reps")) for f, r in dp["families"].items()]
         h += ("<h3>Kendi veride kesit içi karıştırma</h3><p>Çalışılan verinin kendisinde, her kesitte skorlar hisseler "
               "arasında rastgele dağıtıldı ve karar süreci yeniden çalıştırıldı. Getiriler gerçek kalır, skor ile hisse "
               "arasındaki bağ kopar. Bu denetim gerçek sonuca bakmaz.</p>"
-              + _table(["Aile"] + cols, prow, (1, 2, 3, 4, 6))
+              + _table(["Aile"] + cols, prow, (1, 2, 3, 4, 5, 7))
               + '<p class="mut">Karıştırma her kesitte bağımsızdır; skorun günden güne kalıcılığını korumaz.</p>')
     for name, note in a.get("notes", {}).items():
         h += f'<p class="mut"><b>{E(name)}:</b> {E(note)}</p>'
     if a.get("power"):
         h += "<h3>Güç eğrisi</h3><p>Ana ufukta, düzeltmeden sonra doğrulama oranı. Hedef güç %80.</p>" + _power_svg(a["power"])
         h += _table(["Gün", "Etki", "Güç", "%95 aralık"],
-                    [[r["n_days"], _num(r["effect"], 2), _pct(r["power"]), f'{_pct(r["ci"][0])} – {_pct(r["ci"][1])}']
+                    [[r["n_days"], _num(r["effect"], 2 if abs(r["effect"]) >= 0.01 else 5), _pct(r["power"]), f'{_pct(r["ci"][0])} – {_pct(r["ci"][1])}']
                      for r in a["power"]["rows"]], (0, 1, 2, 3))
     return h
 
@@ -594,7 +605,10 @@ def render(res: dict) -> str:
         cls_ = "wait" if pq["calendar_days_without_prices"] or pq["off_calendar_bars"] else "ok"
         p.append(f'<div class="box {cls_}"><b>İşlem takvimi dosyası kullanıldı.</b> Fiyat aralığındaki takvim günü: {pq["calendar_days"]}. '
                  f'Takvimde olup fiyatı olmayan gün: {pq["calendar_days_without_prices"]} (boş gün olarak tutuldu, pencereler üstünden atlamaz). '
-                 f'Takvimde olmayan günlere ait atılan bar: {pq["off_calendar_bars"]}.</div>')
+                 f'Takvimde olmayan günlere ait atılan bar: {pq["off_calendar_bars"]}.'
+                 + (f' Takvimde erken kapanış saati verilen yarım gün: {pq["half_days"]}; bu günlerde kapanıştan sonraya ait atılan bar: '
+                    f'{pq["after_early_close_bars"]}. Erken kapanışı aşan pencereler "seans sonu" gerekçesiyle dışlanır.' if "half_days" in pq else "")
+                 + '</div>')
     p.append(_table(["Fiyat dosyası", "Sayı"], [
         ["Gelen satır", pq["rows_in"]], ["Kullanılan bar", pq["rows_used"]],
         ["Okunamayan zaman damgası", pq["bad_timestamps"]], ["Saat dilimi olmayan damga (plan saat dilimi varsayıldı)", pq["naive_timestamps"]],
@@ -610,6 +624,8 @@ def render(res: dict) -> str:
              ["available_at, timestamp'ten önce (yok sayıldı)", sq.get("available_before_timestamp", 0)],
              ["Evren dışı", sq.get("outside_universe", 0)], ["Yinelenen kimlik", sq.get("duplicate_ids", 0)],
              ["Izgaraya yerleşen", flow["located"]]]
+    for sev, n in (sq.get("by_severity") or {}).items():
+        srows.append([f'Önem derecesi: {sev}', n])
     for code, n in sorted(flow["excluded_at_location"].items()):
         srows.append([f'Dışlanan: {REASONS.get(code, code)}', n])
     p.append(_table(["Sinyal dosyası", "Sayı"], srows, (1,)))
@@ -631,7 +647,30 @@ def render(res: dict) -> str:
                      _num(m["effect"], 5), "–" if not m["ci"] else f'{_num(m["ci"][0], 5)} – {_num(m["ci"][1], 5)}',
                      _num(m["p"]), _num(m.get("p_adj")), _Raw(f'<span class="pill {c}">{lab}</span>')])
     p.append(_table(["Hipotez", "Ufuk (bar)", "Örnek", "Gün", "Etki", "%95 aralık", "Ham p", "Düzeltilmiş p", "Karar"], rows, (2, 3, 4, 5, 6, 7)))
+    rel = [m for m in res["members"] if m.get("control_level") is not None]
+    if rel:
+        hy = {h["id"]: h for h in plan["hypotheses"]}
+        p.append("<h3>Olağan düzeye göre etki</h3>" + _table(
+            ["Hipotez", "Ufuk (bar)", "Etki", "Kontrol pencerelerinde olağan düzey", "Göreli etki", "Planda istenen asgari"],
+            [[m["hypothesis"], f'{m["horizon"]}{" (ana)" if m["primary"] else ""}', _num(m["effect"], 5),
+              _num(m["control_level"], 5), "–" if m.get("effect_rel") is None else _pct(m["effect_rel"]),
+              "–" if hy[m["hypothesis"]].get("min_effect_rel") is None else _pct(hy[m["hypothesis"]]["min_effect_rel"])]
+             for m in rel], (1, 2, 3, 4, 5)))
+        p.append('<p class="mut">Göreli etki = ortalama etki / aynı hissenin alarmsız geçmiş günlerde aynı saatteki ortalama düzeyi. '
+                 'Mutlak harekette düzey ortalama mutlak anormal getiri, oynaklıkta sonraki pencerenin oynaklığıdır. '
+                 'Planda asgari göreli etki yazılıysa, istatistiksel eşiği geçen ama bu oranın altında kalan sonuç doğrulama sayılmaz.</p>')
     p.append('<p class="mut">Örnek: olay çalışmasında olay sayısı, skor çalışmasında kesit sayısı. Hesaplanamayan ya da verisi yetersiz üyeler aile boyutunu azaltmaz. Sonuç nedensellik göstermez.</p>')
+    if res.get("breakdowns"):
+        p.append("<h3>Alt gruplara göre döküm (betimleyici)</h3>"
+                 '<div class="box neutral">Bu tablolar yalnızca betimleyicidir. Ana ufukta, analize giren olayların alt gruplardaki '
+                 'ortalama etkisini gösterir. p değeri verilmez, karara ve çoklu test düzeltmesine girmez; alt gruplar arasında '
+                 'fark olduğu buradan iddia edilemez. Standart hata gün kümelidir ve küçük gruplarda güvenilmezdir.</div>')
+        for hid in dict.fromkeys(b_["hypothesis"] for b_ in res["breakdowns"]):
+            for b_ in (x for x in res["breakdowns"] if x["hypothesis"] == hid):
+                p.append(f'<p><b>{E(hid)}</b> · {E(b_["dimension"])} · ana ufuk {b_["horizon"]} bar</p>' + _table(
+                    ["Grup", "Olay", "Gün", "Ortalama etki", "Standart hata", "Göreli etki"],
+                    [[r["label"], r["n"], r["n_days"], _num(r["mean"], 5), _num(r["se"], 5),
+                      "–" if r["effect_rel"] is None else _pct(r["effect_rel"])] for r in b_["rows"]], (1, 2, 3, 4, 5)))
     for dc in res.get("decay") or []:
         if not dc["n_common"]:
             continue
@@ -656,23 +695,53 @@ def render(res: dict) -> str:
                  + '<p class="mut">Betimleyicidir, ayrı bir test değildir; karar yukarıdaki tablodadır.</p>')
     vs = [m for m in res["members"] if m.get("versus")]
     if vs:
-        v0 = vs[0]["versus"]
         p.append("<h3>Basit kurala karşı yarış</h3>"
-                 f'<p>Bu hipotezlerde etki, alarmın tek başına ölçüsü değil, basit bir rakip kurala göre farkıdır. '
-                 f'Rakip kural: bir barın fiyat aralığı, önceki {v0["lookback_bars"]} barın ortalama aralığının '
-                 f'{_num(v0["threshold"], 2)} katını aşarsa alarm sayılır. Eşik, rakip kural aynı veride gerçek alarmlarla '
-                 'aynı sayıda alarm üretecek şekilde, yalnızca fiyat aralıklarına bakılarak seçilir. '
-                 'İki küme aynı kontrol pencereleriyle ölçülür; doğrulama, alarmın rakip kuraldan daha iyi olduğu anlamına gelir.</p>'
-                 + _table(["Hipotez", "Ufuk (bar)", "Alarm sayısı", "Rakip alarm sayısı", "Ortak bar", "Ayrışan olay", "Alarm etkisi", "Rakip etkisi", "Fark"],
-                          [[m["hypothesis"], m["horizon"], m["n"], m["versus"]["n_rival"], m["versus"]["shared"], m["versus"]["distinct"],
-                            _num(m["versus"]["effect_alarm"], 5), _num(m["versus"]["effect_rival"], 5), _num(m["effect"], 5)]
-                           for m in vs], (1, 2, 3, 4, 5, 6, 7, 8))
-                 + (f'<div class="box wait"><b>Alarm ile rakip kural neredeyse aynı barlarda çalıyor.</b> '
-                    f'İki kümenin ayrıştığı olay sayısı planda istenen en az {plan["control"]["rival_min_distinct"]} olayın altında '
-                    'kaldığı ufuklarda fark sınanmadı ve p değeri 1 yazıldı. Bu, alarmın işe yaramadığını değil, '
-                    'bu basit kuraldan ayırt edilemediğini gösterir.</div>' if any(m["versus"]["same_rule"] for m in vs) else "")
-                 + '<p class="mut">Ortak bar: hem alarmın hem rakip kuralın çaldığı barlar. Bunlar farkta birbirini götürür; '
-                 'karşılaştırmayı yalnızca ayrışan olaylar belirler.</p>')
+                 '<p>Bu hipotezlerde etki, alarmın tek başına ölçüsü değil, basit bir rakip kurala göre farkıdır. '
+                 'İki küme aynı kontrol pencereleriyle ölçülür; doğrulama, alarmdan sonra görülen etkinin rakip kuraldan sonra '
+                 'görülenden büyük olduğu anlamına gelir.</p>')
+        for rule in dict.fromkeys(m["versus"]["rule"] for m in vs):
+            grp = [m for m in vs if m["versus"]["rule"] == rule]
+            v0 = grp[0]["versus"]
+            if rule == "naive_trigger":
+                p.append(f'<p><b>Rakip kural (sıklığı eşitlenmiş aralık kuralı):</b> bir barın fiyat aralığı, önceki {v0["lookback_bars"]} barın '
+                         f'ortalama aralığının {_num(v0["threshold"], 2)} katını aşarsa alarm sayılır. Eşik, rakip kural aynı veride gerçek '
+                         'alarmlarla aynı sayıda alarm üretecek şekilde, yalnızca fiyat aralıklarına bakılarak seçilir.</p>')
+            else:
+                p.append(f'<p><b>Rakip kural (sabit eşik):</b> {v0["bar_minutes"]} dakikalık barın aralığı (en yüksek − en düşük), aynı seanstaki '
+                         f'önceki {v0["lookback_bars"]} barın ortalama aralığının {_num(v0["range_mult"], 2)} katını aşarsa'
+                         + (f' ve barın hacmi önceki {v0["lookback_bars"]} barın ortalama hacminin {_num(v0["volume_mult"], 2)} katını aşarsa'
+                            if rule == "range_volume_rule" else "")
+                         + ' kural çalar. Kural bar kapandığında bilinir; ölçüm bir sonraki fiyat barından başlar. Eşik planda '
+                         f'yazılıdır, veriye göre ayarlanmaz. Kuralın ham sinyal sayısı {v0.get("n_fired", "–")}; aynı hissede en uzun '
+                         'pencere bitmeden gelen yinelemeler alarmlardaki kuralla atılır.'
+                         + (f' Bir alarmın penceresi içinde (alarmdan sonra, en uzun ufuk bitene kadar) çalan {v0.get("n_after_alarm", 0)} '
+                            'kıyas sinyali yarışa alınmadı: bu sinyaller alarmın işaret ettiği hareketin içindedir ve alarmın '
+                            'etkisini rakibe yazardı.' if plan["rival"].get("skip_after_alarm") else
+                            ' Alarmın penceresi içinde çalan kıyas sinyalleri de yarışa dahildir (planda böyle seçilmiş).')
+                         + '</p>')
+            fixed = rule != "naive_trigger"
+            head = ["Hipotez", "Ufuk (bar)", "Alarm sayısı", "Rakip sinyal sayısı",
+                    "Alarma yakın rakip sinyal" if fixed else "Ortak bar", "Ayrışan olay", "Alarm etkisi", "Rakip etkisi", "Fark"]
+            rows_ = [[m["hypothesis"], m["horizon"], m["n"], m["versus"]["n_rival"], m["versus"]["shared"], m["versus"]["distinct"],
+                      _num(m["versus"]["effect_alarm"], 5), _num(m["versus"]["effect_rival"], 5), _num(m["effect"], 5)] for m in grp]
+            p.append(_table(head, rows_, (1, 2, 3, 4, 5, 6, 7, 8)))
+            if fixed:
+                p.append(_table(["Hipotez", "Ufuk (bar)", "Rakip kuralın çalmadığı anlardaki alarm", "Bu alarmların ortalama etkisi"],
+                                [[m["hypothesis"], m["horizon"], m["versus"].get("n_alarm_only"), _num(m["versus"].get("effect_alarm_only"), 5)]
+                                 for m in grp], (1, 2, 3))
+                         + '<p class="mut">Betimleyicidir: rakip kuralın yakın zamanda çalmadığı anlardaki alarmların kontrol pencerelerine göre '
+                         'ortalama etkisi. Ayrı bir test değildir.</p>')
+            if any(m["versus"].get("rival_short") for m in grp):
+                p.append('<div class="box wait"><b>Rakip kural yeterince çalmadı.</b> Rakip kuralın analize giren sinyal sayısı planda '
+                         'istenen asgari olay sayısının altında kaldığı ufuklarda fark sınanmadı; sonuç "yetersiz veri"dir.</div>')
+            if any(m["versus"]["same_rule"] for m in grp):
+                p.append(f'<div class="box wait"><b>Alarm ile rakip kural neredeyse aynı anlarda çalıyor.</b> '
+                         f'İki kümenin ayrıştığı olay sayısı planda istenen en az {plan["control"]["rival_min_distinct"]} olayın altında '
+                         'kaldığı ufuklarda fark sınanmadı ve p değeri 1 yazıldı. Bu, alarmın işe yaramadığını değil, '
+                         'bu basit kuraldan ayırt edilemediğini gösterir.</div>')
+        p.append('<p class="mut">Ortak ya da yakın sinyaller farkta büyük ölçüde birbirini götürür; karşılaştırmayı ayrışan olaylar belirler. '
+                 'Yarışı kazanmak, alarmın bu basit kurallardan daha iyi an seçtiğini gösterir; alarmın fiyat dışı bir bilgi taşıdığını '
+                 'tek başına kanıtlamaz, çünkü daha seçici bir fiyat kuralı da bu kuralları geçebilir.</p>')
     ex = []
     for m in res["members"]:
         for code, n in sorted(m["excluded"].items()):
@@ -686,7 +755,7 @@ def render(res: dict) -> str:
                 if plan["abnormal_return"]["model"] == "market_model" else
                 "<li>Anormal getiri, hisse getirisi eksi endeks getirisidir (beta 1 varsayımı). Piyasa modeli planda <code>abnormal_return.model: market_model</code> ile seçilebilir.</li>") + 
              "<li>İşlem takvimi, verilmişse takvim dosyasından, verilmemişse fiyat dosyasındaki günlerden alınır. Takvim verilmezse fiyatı hiç olmayan bir işlem günü fark edilmez. Yarım gün ve işlem durması eksik bar olarak görünür ve sayılır.</li>"
-             "<li>Kontrol pencereleri yalnızca geçmişten seçilir. Alarmı tetikleyen fiyat hareketinin kendisi oynaklığı yükseltiyorsa, eşleştirme kuralı bunu tam ayıramayabilir; yöntem denetimindeki tetiklenen alarm dünyasına bakın. Böyle alarmlarda hipoteze <code>versus: naive_trigger</code> eklenerek alarm basit bir rakip kuralla yarıştırılabilir.</li>"
+             "<li>Kontrol pencereleri yalnızca geçmişten seçilir. Alarmı tetikleyen fiyat hareketinin kendisi oynaklığı yükseltiyorsa, eşleştirme kuralı bunu tam ayıramayabilir; yöntem denetimindeki tetiklenen alarm dünyasına bakın. Böyle alarmlarda hipoteze <code>versus</code> eklenerek alarm basit bir rakip kuralla yarıştırılabilir (<code>naive_trigger</code>: sıklığı eşitlenmiş aralık kuralı; <code>range_rule</code>, <code>range_volume_rule</code>: planda yazılı sabit eşikli kıyas kuralları).</li>"
              "<li>Tavan ya da taban kilitli barlarda yüksek ve düşük eşittir, Parkinson oynaklığı sıfır çıkar.</li></ul>")
     p.append("<h2>Terimler</h2>" + _table(["Terim", "Anlamı"], [[a, b] for a, b in GLOSSARY]))
     p.append(_repro(res) + "</main></body></html>")

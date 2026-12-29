@@ -9,6 +9,13 @@ Olay dunyalari:
 * ``triggered``: alarm, bir barin araligi son barlara gore buyuk oldugunda calar. Alarmin
   fiyatin zaten gosterdigi seyin otesinde bilgisi yoktur, ama oynaklik kalici oldugu icin alarm
   sonrasi oynaklik yine yuksek gorunur. Yontemin bu tuzaga dusup dusmedigi boyle olculur.
+* ``mixed``: alarm kismen fiyat hareketinden, kismen fiyattan bagimsiz bir bilesenden turer
+  (bilesik skorla calisan gercek alarm sistemlerine benzer). Fiyat bileseni, ``mix_bar`` fiyat
+  barindan olusan bir pencerenin araliginin onceki ``mix_lookback`` pencerenin ortalamasina
+  oranidir; ``price_weight`` bu bilesenin agirligidir (0 = rastgele, 1 = tamamen fiyat).
+  Fiyattan bagimsiz bilesen, etki gomulmedikce hicbir bilgi tasimaz.
+
+Hacim, barin araligiyla iliskili ve gurultulu uretilir; yalnizca hacim kosullu kiyas kurali kullanir.
 
 Etki her zaman sinyalden *sonraki* barda baslar.
 """
@@ -29,13 +36,18 @@ WORLD_DEFAULTS = {
     "n_symbols": 8, "n_days": 40, "start": "2026-01-05",
     "sigma_bar": 0.0015, "sigma_mkt": 0.0008, "vol_persist": 0.97, "vol_of_vol": 0.12,
     "overnight": 0.006, "seasonality": 0.6,
-    "alarm": "random",          # random | triggered
+    "alarm": "random",          # random | triggered | mixed
     "event_rate": 0.5,          # sembol-gun basina alarm olasiligi (random)
     "trigger_mult": 2.5,        # triggered: aralik > carpan x son 6 barin ortalama araligi
     "vol_effect": 0.0,          # alarm sonrasi oynaklik carpani - 1
     "drift_effect": 0.0,        # alarm sonrasi bar basina yonlu getiri (yon x deger)
     "effect_bars": 6,
     "event_type": "anomaly",
+    "price_weight": 0.5,        # mixed: alarm skorunda fiyat bileseninin agirligi (0..1)
+    "mix_bar": 1,               # mixed: fiyat bileseninin penceresi (fiyat bari adedi, seansa hizali)
+    "mix_lookback": 6,          # mixed: oranin paydasindaki onceki pencere sayisi
+    "dir_from_move": False,     # mixed: yon etiketi, alarmi doguran pencerenin fiyat yonu olsun
+    "neutral_share": 0.0,       # yon etiketi bos (notr) birakilan alarmlarin payi
     "score_ic": 0.0,            # skor ile hedef ufuktaki ozgun getiri arasindaki korelasyon
     "score_horizon": 1, "score_persist": 0.9, "signal_id": "demo",
 }
@@ -85,9 +97,34 @@ def make_world(plan: dict, world: dict | None, seed: int):
     truth = {"world": w, "seed": seed}
     if w["kind"] == "event" and B > 1:
         base = (beta[:, None, None] * mkt[None] + idio).reshape(S, D, B, SUB)
+        if w["alarm"] not in {"random", "triggered", "mixed"}:
+            raise ValueError("alarm: random, triggered ya da mixed olmali")
+        ev_list = None
         if w["alarm"] == "random":
             has = rng.random((S, D)) < w["event_rate"]
             col = rng.integers(0, B, (S, D))
+        elif w["alarm"] == "mixed":
+            mb, nl, pw = int(w["mix_bar"]), int(w["mix_lookback"]), float(w["price_weight"])
+            if not (0 <= pw <= 1) or mb < 1 or nl < 1 or B // mb <= nl:
+                raise ValueError("mixed: price_weight 0..1, mix_bar ve mix_lookback seansa sigmali")
+            R = B // mb
+            lp = np.cumsum(base.reshape(S, D, B * SUB), axis=2)
+            lp0 = np.concatenate([np.zeros((S, D, 1)), lp], axis=2)        # gun basindan log fiyat yolu
+            win = np.lib.stride_tricks.sliding_window_view(lp0, mb * SUB + 1, axis=2)[:, :, ::mb * SUB][:, :, :R]
+            rw = win.max(axis=3) - win.min(axis=3)                           # pencere araligi (acilis dahil)
+            cs = np.concatenate([np.zeros((S, D, 1)), np.cumsum(rw, axis=2)], axis=2)
+            ratio = np.full(rw.shape, np.nan)
+            ratio[:, :, nl:] = rw[:, :, nl:] / ((cs[:, :, nl:-1] - cs[:, :, :-nl - 1]) / nl)
+            valid = np.isfinite(ratio) & (ratio > 0)
+            valid[:, :, -1] &= (R * mb < B)                                  # giris bari seansin icinde kalmali
+            lz = np.log(np.where(valid, ratio, 1.0))
+            z = (lz - lz[valid].mean()) / lz[valid].std()
+            score = pw * z + np.sqrt(1 - pw ** 2) * rng.normal(0, 1, rw.shape)
+            want = min(w["event_rate"] * S * D, 0.5 * valid.sum())
+            thr = np.quantile(score[valid], 1 - want / valid.sum())
+            ms, md, mj = np.nonzero(valid & (score > thr))
+            ev_list = list(zip(ms.tolist(), md.tolist(), ((mj + 1) * mb - 1).tolist()))
+            has = np.zeros((S, D), bool)
         else:
             path = np.cumsum(base, axis=3)
             rngbar = np.maximum(path.max(axis=3), 0) - np.minimum(path.min(axis=3), 0)
@@ -98,20 +135,34 @@ def make_world(plan: dict, world: dict | None, seed: int):
             hit = rngbar > w["trigger_mult"] * trail
             has = hit.any(axis=2)
             col = hit.argmax(axis=2)
-        sec = rng.integers(1, bm * 60, (S, D))
-        direction = rng.choice([-1, 1], (S, D))
+        if ev_list is None:
+            sec = rng.integers(1, bm * 60, (S, D))
+            direction = rng.choice([-1, 1], (S, D))
+            ev_list = [(int(s), int(d), int(col[s, d])) for s, d in zip(*np.nonzero(has))]
+            ev_sec = [int(sec[s, d]) for s, d, _ in ev_list]
+            ev_dir = [float(direction[s, d]) for s, d, _ in ev_list]
+            ev_id = [f"e{d:03d}{s:02d}" for s, d, _ in ev_list]
+        else:
+            ev_sec = rng.integers(1, bm * 60, len(ev_list)).tolist()
+            ev_dir = rng.choice([-1.0, 1.0], len(ev_list)).tolist()
+            if w["dir_from_move"]:
+                mv = np.sign(win[ms, md, mj, -1] - win[ms, md, mj, 0])
+                ev_dir = np.where(mv == 0, 1.0, mv).tolist()
+            ev_id = [f"e{d:03d}{s:02d}c{c:03d}" for s, d, c in ev_list]
+        if w["neutral_share"] > 0:
+            # ayri bir uretec: yon etiketini silmek dunyanin geri kalanini degistirmez
+            neutral = np.random.default_rng([seed, 991]).random(len(ev_list)) < w["neutral_share"]
+            ev_dir = [np.nan if nz else v for v, nz in zip(ev_dir, neutral)]
         idio4 = idio.reshape(S, D, B, SUB)
-        for s, d in zip(*np.nonzero(has)):
-            c = int(col[s, d])
+        for (s, d, c), sec_, dir_, id_ in zip(ev_list, ev_sec, ev_dir, ev_id):
             a, b = c + 1, min(c + 1 + w["effect_bars"], B)
             if w["vol_effect"]:
                 idio4[s, d, a:b] *= 1 + w["vol_effect"]
-            if w["drift_effect"]:
-                idio4[s, d, a:b] += direction[s, d] * w["drift_effect"] / SUB
+            if w["drift_effect"] and dir_ == dir_:
+                idio4[s, d, a:b] += dir_ * w["drift_effect"] / SUB
             ts = (pd.Timestamp(days[d]) + pd.Timedelta(minutes=open_min + c * bm)
-                  + pd.Timedelta(seconds=int(sec[s, d]))).tz_localize(tz)
-            ev_rows.append((ts, symbols[s], w["event_type"], float(direction[s, d]),
-                            f"e{d:03d}{s:02d}"))
+                  + pd.Timedelta(seconds=sec_)).tz_localize(tz)
+            ev_rows.append((ts, symbols[s], w["event_type"], dir_, id_))
         idio = idio4.reshape(S, T, SUB)
 
     # --- fiyatlar -----------------------------------------------------------------------------
@@ -133,7 +184,14 @@ def make_world(plan: dict, world: dict | None, seed: int):
     io_, ih, il, ic_ = ohlc(mkt.reshape(1, D, B, SUB), gap_m[None], 1000.0)
     o, h, l, c = (np.concatenate([a, b], axis=0) for a, b in ((so, io_), (sh, ih), (sl, il), (sc_, ic_)))
     h, l = np.maximum.reduce([h, o, c]), np.minimum.reduce([l, o, c])
-    panel = panel_from_arrays(symbols + [bench], days, plan, o, h, l, c)
+    # hacim: barin araligiyla iliskili (0,7) ve gurultulu. Ayri bir uretecle uretilir, boylece
+    # fiyatlar ve alarmlar hacim eklenmeden onceki dunyalarla birebir ayni kalir.
+    rv = np.random.default_rng([seed, 7])
+    with np.errstate(divide="ignore"):
+        lr = np.log(np.maximum(np.log(h / l), 1e-12))
+    zr = (lr - lr.mean(axis=(1, 2), keepdims=True)) / (lr.std(axis=(1, 2), keepdims=True) + 1e-18)
+    vol = np.round(np.exp(np.log(20000.0) + 0.7 * zr + 0.6 * rv.normal(0, 1, lr.shape))) + 1
+    panel = panel_from_arrays(symbols + [bench], days, plan, o, h, l, c, vol)
 
     # --- sinyal tablosu -----------------------------------------------------------------------
     if w["kind"] == "event":
@@ -187,8 +245,9 @@ def write_csv(panel: Panel, sig: pd.DataFrame, plan: dict, out_dir: str | Path, 
                 stamp = t0.strftime("%Y-%m-%d") if daily else (
                     t0 + pd.Timedelta(minutes=panel.open_min + b * panel.bar_minutes)
                 ).tz_localize(tz).isoformat()
+                vol = 0 if panel.v is None or not np.isfinite(panel.v[si, r, cidx]) else int(panel.v[si, r, cidx])
                 rows.append((stamp, panel.symbols[si], panel.o[si, r, cidx], panel.h[si, r, cidx],
-                             panel.l[si, r, cidx], panel.c[si, r, cidx], 0))
+                             panel.l[si, r, cidx], panel.c[si, r, cidx], vol))
     prices = out / "bars.csv"
     pd.DataFrame(rows, columns=["timestamp", "symbol", "open", "high", "low", "close", "volume"]
                  ).to_csv(prices, index=False)
