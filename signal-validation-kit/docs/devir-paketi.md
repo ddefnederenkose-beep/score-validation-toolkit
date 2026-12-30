@@ -38,7 +38,7 @@ macOS, Python 3.13). Çevrimdışı kurulum 28 Aralık 2026'da Linux'ta ağ kapa
 3. `svk lock` ile kilitleyin, kilit ve defter dosyasını sürüm geçmişinize ekleyin.
 4. `svk audit` ile yöntemi sınayın, `svk run` ile raporu üretin.
 
-Komutların tamamı `README.md` içindedir.
+Komutların tamamı `README.tr.md` içindedir.
 
 ## 3. Raporda ilk bakılacak üç yer
 
